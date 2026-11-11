@@ -495,3 +495,73 @@ fn a_closing_channel_cannot_reopen_until_close_ok() {
     recovered.send_method(1, 20, 41, &[]);
     recovered.open_channel(1);
 }
+
+#[test]
+fn exclusive_queue_removal_also_removes_binding_before_name_reuse() {
+    let server = Server::launch();
+    let mut owner = Client::new(&server.address);
+    owner.open_channel(1);
+    owner.declare_queue(1, "rust.exclusive-reused", 4);
+
+    let mut exchange = 0u16.to_be_bytes().to_vec();
+    exchange.extend(short("rust.exclusive-exchange"));
+    exchange.extend(short("direct"));
+    exchange.push(0);
+    exchange.extend(empty_table());
+    owner.send_method(1, 40, 10, &exchange);
+    owner.expect(1, 40, 11);
+
+    let mut bind = 0u16.to_be_bytes().to_vec();
+    bind.extend(short("rust.exclusive-reused"));
+    bind.extend(short("rust.exclusive-exchange"));
+    bind.extend(short("special"));
+    bind.push(0);
+    bind.extend(empty_table());
+    owner.send_method(1, 50, 20, &bind);
+    owner.expect(1, 50, 21);
+
+    let mut goodbye = 200u16.to_be_bytes().to_vec();
+    goodbye.extend(short("bye"));
+    goodbye.extend(0u16.to_be_bytes());
+    goodbye.extend(0u16.to_be_bytes());
+    owner.send_method(0, 10, 50, &goodbye);
+    owner.expect(0, 10, 51);
+    drop(owner);
+
+    let mut successor = None;
+    for _ in 0..25 {
+        let mut candidate = Client::new(&server.address);
+        candidate.open_channel(1);
+        let mut declare = 0u16.to_be_bytes().to_vec();
+        declare.extend(short("rust.exclusive-reused"));
+        declare.push(0);
+        declare.extend(empty_table());
+        candidate.send_method(1, 50, 10, &declare);
+        let response = candidate.recv();
+        let (class, op, _) = decode_method(&response.payload).unwrap();
+        if (class, op) == (50, 11) {
+            successor = Some(candidate);
+            break;
+        }
+        assert_eq!((class, op), (20, 40));
+        drop(candidate);
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let mut c = successor.expect("exclusive queue owner cleanup never completed");
+    let mut publish = 0u16.to_be_bytes().to_vec();
+    publish.extend(short("rust.exclusive-exchange"));
+    publish.extend(short("special"));
+    publish.push(0);
+    c.send_method(1, 60, 40, &publish);
+    let mut header = 60u16.to_be_bytes().to_vec();
+    header.extend(0u16.to_be_bytes());
+    header.extend(4u64.to_be_bytes());
+    header.extend([0, 0]);
+    c.send_frame(2, 1, &header);
+    c.send_frame(3, 1, b"data");
+    c.qos_barrier(1);
+    assert!(
+        c.get(1, "rust.exclusive-reused", true).is_none(),
+        "new queue inherited a stale binding from an exclusive deleted queue"
+    );
+}

@@ -13,11 +13,12 @@ struct PrivateDir(PathBuf);
 impl PrivateDir {
     fn new() -> Self {
         let id = UNIQUE.fetch_add(1, Ordering::Relaxed);
-        let stamp = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
-        let path = std::env::temp_dir().join(format!(
-            "atto-rmq-wal-{}-{stamp}-{id}",
-            std::process::id()
-        ));
+        let stamp = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let path =
+            std::env::temp_dir().join(format!("atto-rmq-wal-{}-{stamp}-{id}", std::process::id()));
         fs::create_dir(&path).unwrap();
         #[cfg(unix)]
         {
@@ -47,7 +48,14 @@ fn committed_bytes_survive_reopen_in_order() {
     let offset = writer.committed_offset();
     drop(writer);
     let (writer, replayed) = WalOracle::open(d.path()).unwrap();
-    assert_eq!(replayed, vec![b"enqueue:1".to_vec(), b"ack:1".to_vec(), vec![0, 255, 0, 17]]);
+    assert_eq!(
+        replayed,
+        vec![
+            b"enqueue:1".to_vec(),
+            b"ack:1".to_vec(),
+            vec![0, 255, 0, 17]
+        ]
+    );
     assert_eq!(writer.committed_offset(), offset);
 }
 
@@ -59,7 +67,10 @@ fn torn_or_complete_uncommitted_tail_is_discarded() {
     let committed = writer.committed_offset();
     drop(writer);
     // A crash may happen after WAL fsync, before manifest atomic replace.
-    let mut wal = OpenOptions::new().append(true).open(d.path().join(WAL_FILE)).unwrap();
+    let mut wal = OpenOptions::new()
+        .append(true)
+        .open(d.path().join(WAL_FILE))
+        .unwrap();
     wal.write_all(b"uncommitted-extra-bytes").unwrap();
     wal.sync_all().unwrap();
     drop(wal);
@@ -69,7 +80,10 @@ fn torn_or_complete_uncommitted_tail_is_discarded() {
     let (writer, records) = WalOracle::open(d.path()).unwrap();
     assert_eq!(records, vec![b"confirmed".to_vec()]);
     assert_eq!(writer.committed_offset(), committed);
-    assert_eq!(fs::metadata(d.path().join(WAL_FILE)).unwrap().len(), committed);
+    assert_eq!(
+        fs::metadata(d.path().join(WAL_FILE)).unwrap().len(),
+        committed
+    );
     assert!(!d.path().join("classic.meta.tmp").exists());
 }
 
@@ -79,7 +93,10 @@ fn committed_record_checksum_damage_fails_closed() {
     let (mut writer, _) = WalOracle::open(d.path()).unwrap();
     writer.append(b"data").unwrap();
     drop(writer);
-    let mut wal = OpenOptions::new().write(true).open(d.path().join(WAL_FILE)).unwrap();
+    let mut wal = OpenOptions::new()
+        .write(true)
+        .open(d.path().join(WAL_FILE))
+        .unwrap();
     // WAL magic occupies 8 bytes; record length occupies the next 4.
     wal.seek(SeekFrom::Start(12)).unwrap();
     wal.write_all(b"X").unwrap();
@@ -97,7 +114,10 @@ fn committed_length_truncation_never_masquerades_as_torn_tail() {
     writer.append(b"committed").unwrap();
     let length = writer.committed_offset();
     drop(writer);
-    let wal = OpenOptions::new().write(true).open(d.path().join(WAL_FILE)).unwrap();
+    let wal = OpenOptions::new()
+        .write(true)
+        .open(d.path().join(WAL_FILE))
+        .unwrap();
     wal.set_len(length - 1).unwrap();
     wal.sync_all().unwrap();
     assert_eq!(
@@ -112,7 +132,10 @@ fn corrupt_manifest_is_never_reconstructed_from_unconfirmed_wal() {
     let (mut writer, _) = WalOracle::open(d.path()).unwrap();
     writer.append(b"confirmed").unwrap();
     drop(writer);
-    let mut meta = OpenOptions::new().write(true).open(d.path().join(MANIFEST_FILE)).unwrap();
+    let mut meta = OpenOptions::new()
+        .write(true)
+        .open(d.path().join(MANIFEST_FILE))
+        .unwrap();
     meta.seek(SeekFrom::Start(10)).unwrap();
     meta.write_all(&[0xff]).unwrap();
     meta.sync_all().unwrap();
@@ -142,7 +165,10 @@ fn oversized_record_is_rejected_before_any_write_or_poison() {
     assert_eq!(writer.committed_offset(), at);
     writer.append(b"still-good").unwrap();
     drop(writer);
-    assert_eq!(WalOracle::open(d.path()).unwrap().1, vec![b"still-good".to_vec()]);
+    assert_eq!(
+        WalOracle::open(d.path()).unwrap().1,
+        vec![b"still-good".to_vec()]
+    );
 }
 
 #[test]

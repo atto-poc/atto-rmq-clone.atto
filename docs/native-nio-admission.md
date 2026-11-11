@@ -17,3 +17,33 @@ The command requires that the launcher accept a source pathname and execute the 
 This temporary **legacy inline actor** is solely for NIO guest execution proof. Production broker `ConnectionActor`, `ChannelActor` and queue/exchange declarations remain **namespace-based** with `declare actor`, private `external mtd` lifecycle ingress and critical-only sealed state. Java [#2892](https://github.com/ores-truffle-oreslang/oreslang-source.java/pull/2892) explicitly reports static-only lowering for that source form. It is not runnable just because NIO echo works with a legacy inline actor. Port 15673 must be free and loopback scoped.
 
 **Next gate:** integrate Java #2892 actor ingress/state lowering with #2894 NIO future sockets, then drive the actual Atto broker with the 17+ Rust AMQP real-socket vectors, followed by native LLVM parity. Verify exact compiler SHA + source tree + executed nonzero-step job receipts.
+
+## First AMQP preface guest candidate — deliberately not a broker
+`examples/native-async-nio-amqp-preface.atto` attempts a real Atto async-NIO
+socket and **legacy-inline** actor mail turn to read the 8-byte AMQP 0-9-1
+preface and return exactly one `connection.start` method frame. It is a
+**one-connection, single-read, loopback-only protocol probe**. It intentionally
+does not send `connection.tune`, authenticate `connection.start-ok`, maintain
+channels/queues or support TCP fragmentation. A partial/invalid header fails
+closed. Do not label it a working AMQP 0-9-1 server.
+
+`tests/rust-wire/tests/native_atto_preface.rs` validates class=10, method=10,
+the server properties / `PLAIN` / `en_US` bytes and guest process exit using
+the existing independent Rust wire decoder. It is `#[ignore]` until a real
+pinned Atto Java/Truffle launcher executes the guest; the Go reference must
+never stand in for this test.
+
+Run only with verified Java compiler #2894 or a subsequent equivalent compiler
+snapshot, explicit NETWORK and ACTOR_SPAWN capabilities, and a free loopback
+port 15674:
+
+```sh
+ATTO_NATIVE_GUEST_LAUNCHER=/path/to/pinned-real-atto-runner \
+  cargo test --manifest-path tests/rust-wire/Cargo.toml --offline \
+  --test native_atto_preface -- --ignored --nocapture
+```
+
+This test is **NOT_EXECUTED** until real compiler-backed JUnit/guest receipts
+appear; the namespace actor runtime in Java #2892 remains static-only, and the
+production `src/main.atto` stays fail-closed until actual actor/transport
+integration and full AMQP authentication are implemented.

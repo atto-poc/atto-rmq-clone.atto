@@ -364,3 +364,69 @@ fn rust_wire_fixture_encodes_published_frames_with_valid_terminator() {
     .unwrap();
     assert_eq!(payload.last(), Some(&0xCE));
 }
+
+#[test]
+fn queue_byte_limit_returns_channel_error_without_false_confirm() {
+    let server = Server::launch();
+    let mut c = Client::new(&server.address);
+    c.stream.set_read_timeout(Some(Duration::from_secs(20))).unwrap();
+    c.stream.set_write_timeout(Some(Duration::from_secs(20))).unwrap();
+    c.open_channel(1);
+    c.declare_queue(1, "rust.byte-limit", 0);
+    c.send_method(1, 85, 10, &[0]);
+    c.expect(1, 85, 11);
+    let body = vec![0x5A; 4 << 20];
+    for expected in 1..=4u64 {
+        c.publish(1, "rust.byte-limit", &body, &[0, 0]);
+        let params = c.expect(1, 60, 80);
+        assert_eq!(u64::from_be_bytes(params[0..8].try_into().unwrap()), expected);
+    }
+    c.publish(1, "rust.byte-limit", &body, &[0, 0]);
+    let params = c.expect(1, 20, 40);
+    assert_eq!(reply_code(&params), 506, "over-limit publish must be rejected");
+}
+
+#[test]
+fn topic_bindings_match_without_duplicate_queue_delivery() {
+    let server = Server::launch();
+    let mut c = Client::new(&server.address);
+    c.open_channel(1);
+    c.declare_queue(1, "rust.topic.one", 0);
+    c.declare_queue(1, "rust.topic.two", 0);
+    let mut exchange_args = 0u16.to_be_bytes().to_vec();
+    exchange_args.extend(short("rust.audit.topic"));
+    exchange_args.extend(short("topic"));
+    exchange_args.push(0);
+    exchange_args.extend(empty_table());
+    c.send_method(1, 40, 10, &exchange_args);
+    c.expect(1, 40, 11);
+    for (queue, pattern) in [
+        ("rust.topic.one", "a.*.c"),
+        ("rust.topic.two", "a.#"),
+        ("rust.topic.two", "a.#"),
+    ] {
+        let mut args = 0u16.to_be_bytes().to_vec();
+        args.extend(short(queue));
+        args.extend(short("rust.audit.topic"));
+        args.extend(short(pattern));
+        args.push(0);
+        args.extend(empty_table());
+        c.send_method(1, 50, 20, &args);
+        c.expect(1, 50, 21);
+    }
+    let mut args = 0u16.to_be_bytes().to_vec();
+    args.extend(short("rust.audit.topic"));
+    args.extend(short("a.b.c"));
+    args.push(0);
+    c.send_method(1, 60, 40, &args);
+    let mut header = 60u16.to_be_bytes().to_vec();
+    header.extend(0u16.to_be_bytes());
+    header.extend(1u64.to_be_bytes());
+    header.extend([0, 0]);
+    c.send_frame(2, 1, &header);
+    c.send_frame(3, 1, b"t");
+    c.qos_barrier(1);
+    assert_eq!(c.get(1, "rust.topic.one", true).unwrap().2, b"t");
+    assert_eq!(c.get(1, "rust.topic.two", true).unwrap().2, b"t");
+    assert!(c.get(1, "rust.topic.two", true).is_none());
+}

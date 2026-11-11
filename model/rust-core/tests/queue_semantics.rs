@@ -44,7 +44,7 @@ fn close_requeues_and_fences_prior_incarnation(){
     let again=q.reserve(ch(1,1,2),0,false).unwrap().unwrap();
     assert!(again.message.redelivered);
     assert_eq!(again.message.payload,b"first");
-    assert_eq!(q.settle(ch(1,1,1),tag,false,Settlement::Ack),Err(QueueError::UnknownDelivery));
+    assert_eq!(q.settle(ch(1,1,1),tag,false,Settlement::Ack),Err(QueueError::ClosedChannel));
     q.assert_invariants();
 }
 #[test]
@@ -144,4 +144,25 @@ fn deterministic_randomized_transitions_preserve_unique_ownership_and_quotas(){
         }
         q.assert_invariants();
     }
+}
+
+#[test]
+fn closed_channel_reuse_cannot_steal_requeued_messages_or_reset_tags() {
+    let mut q = q();
+    let closed = ch(1, 1, 7);
+    let next = ch(1, 1, 8);
+    q.publish(b"redelivery".to_vec()).unwrap();
+    let first = q.reserve(closed, 1, false).unwrap().unwrap();
+    assert_eq!(first.tag, 1);
+    assert_eq!(q.close_channel(closed), Ok(1));
+    assert_eq!(q.close_channel(closed), Ok(0), "duplicate teardown is idempotent");
+    assert_eq!(q.reserve(closed, 1, false), Err(QueueError::ClosedChannel));
+    assert_eq!(q.settle(closed, 1, false, Settlement::Ack), Err(QueueError::ClosedChannel));
+    assert_eq!(q.ready(), 1, "stale delivery cannot consume a ready message");
+    let current = q.reserve(next, 1, false).unwrap().unwrap();
+    assert_eq!(current.tag, 1);
+    assert!(current.message.redelivered);
+    assert_eq!(current.message.payload, b"redelivery");
+    assert_eq!(q.settle(next, 1, false, Settlement::Ack), Ok(1));
+    q.assert_invariants();
 }

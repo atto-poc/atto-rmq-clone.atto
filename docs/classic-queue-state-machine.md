@@ -22,3 +22,16 @@ cargo test --manifest-path model/rust-core/Cargo.toml --offline --all-targets
 cargo clippy --manifest-path model/rust-core/Cargo.toml --offline --all-targets -- -D warnings
 ```
 These model tests establish invariants for a reference implementation; they **do not** prove the Atto guest matches until the exact `.atto` source is compiled and executed on Java/LLVM, with the same Rust client vectors and independent guest receipts.
+
+## Lifecycle regression — closed channel incarnation fencing
+The Rust oracle now retains explicit closed-channel tombstones. Once
+`close_channel(Channel { epoch, connection, number, incarnation })` requeues
+unsettled messages, that same channel identity may **never** reserve again
+or settle a new reservation. A newer incarnation can reserve the redelivery
+with tag numbering starting at one; the old identity is rejected instead of
+reusing tag 1 and stealing a new message. Duplicate cleanup is idempotent.
+
+The reference-model tombstone set is deliberately not a production allocation
+contract. The real Atto `ChannelActor`/supervisor needs a **bounded**
+generation-fenced registry with quiescent reclamation. No claim of physical
+guest isolation or compiled actor state follows from these Rust oracle tests.

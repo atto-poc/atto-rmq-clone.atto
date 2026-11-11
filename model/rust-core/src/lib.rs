@@ -10,6 +10,7 @@ pub const MAX_QUEUE_MESSAGES: usize = 10_000;
 pub enum QueueError {
     InvalidChannel,
     UnknownDelivery,
+    ClosedChannel,
     QuotaExceeded,
     Overflow,
 }
@@ -53,6 +54,9 @@ pub struct ClassicQueue {
     ready: VecDeque<Message>,
     unacked: BTreeMap<(Channel, u64), Message>,
     next_tag: BTreeMap<Channel, u64>,
+    // Tombstones are an actor-epoch test oracle. Production needs bounded
+    // generation-fenced ActorRefs and retirement/reclamation policy.
+    closed_channels: BTreeSet<Channel>,
     last_message_id: u64,
     bytes: usize,
     max_messages: usize,
@@ -69,6 +73,7 @@ impl ClassicQueue {
             ready: VecDeque::new(),
             unacked: BTreeMap::new(),
             next_tag: BTreeMap::new(),
+            closed_channels: BTreeSet::new(),
             last_message_id: 0,
             bytes: 0,
             max_messages,
@@ -98,6 +103,9 @@ impl ClassicQueue {
         -> Result<Option<Delivery>, QueueError>
     {
         channel.validate()?;
+        if self.closed_channels.contains(&channel) {
+            return Err(QueueError::ClosedChannel);
+        }
         if self.ready.is_empty() || (!auto_ack && prefetch != 0
             && self.outstanding_for(channel) >= prefetch)
         {
@@ -120,6 +128,9 @@ impl ClassicQueue {
         -> Result<usize, QueueError>
     {
         channel.validate()?;
+        if self.closed_channels.contains(&channel) {
+            return Err(QueueError::ClosedChannel);
+        }
         if tag == 0 && !multiple {
             return Err(QueueError::UnknownDelivery);
         }
@@ -150,6 +161,11 @@ impl ClassicQueue {
     }
     pub fn close_channel(&mut self, channel: Channel) -> Result<usize, QueueError> {
         channel.validate()?;
+        // A close cannot be undone by reusing the same logical incarnation.
+        // Duplicate close/cleanup is harmless; increment incarnation to reopen.
+        if !self.closed_channels.insert(channel) {
+            return Ok(0);
+        }
         let keys: Vec<u64> = self.unacked.keys().filter_map(|(owner, tag)| {
             (*owner == channel).then_some(*tag)
         }).collect();

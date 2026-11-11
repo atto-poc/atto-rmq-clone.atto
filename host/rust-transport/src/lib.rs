@@ -24,14 +24,21 @@ impl Limits {
             || self.io_timeout.is_zero()
             || self.io_timeout > Duration::from_secs(120)
         {
-            return Err(io::Error::new(io::ErrorKind::InvalidInput, "invalid transport limits"));
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "invalid transport limits",
+            ));
         }
         Ok(self)
     }
 }
 impl Default for Limits {
     fn default() -> Self {
-        Self { frame_max: 131072, max_connections: 64, io_timeout: Duration::from_secs(5) }
+        Self {
+            frame_max: 131072,
+            max_connections: 64,
+            io_timeout: Duration::from_secs(5),
+        }
     }
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -59,10 +66,17 @@ pub struct Listener {
     active: Arc<AtomicUsize>,
 }
 impl Listener {
-    pub fn bind_loopback(addr: SocketAddr, limits: Limits, supervisor_epoch: u64) -> io::Result<Self> {
+    pub fn bind_loopback(
+        addr: SocketAddr,
+        limits: Limits,
+        supervisor_epoch: u64,
+    ) -> io::Result<Self> {
         let limits = limits.validate()?;
         if !addr.ip().is_loopback() || supervisor_epoch == 0 {
-            return Err(io::Error::new(io::ErrorKind::PermissionDenied, "reference host requires loopback and a nonzero epoch"));
+            return Err(io::Error::new(
+                io::ErrorKind::PermissionDenied,
+                "reference host requires loopback and a nonzero epoch",
+            ));
         }
         let inner = TcpListener::bind(addr)?;
         inner.set_nonblocking(true)?;
@@ -74,26 +88,42 @@ impl Listener {
             active: Arc::new(AtomicUsize::new(0)),
         })
     }
-    pub fn local_addr(&self) -> io::Result<SocketAddr> { self.inner.local_addr() }
-    pub fn active_count(&self) -> usize { self.active.load(Ordering::Acquire) }
+    pub fn local_addr(&self) -> io::Result<SocketAddr> {
+        self.inner.local_addr()
+    }
+    pub fn active_count(&self) -> usize {
+        self.active.load(Ordering::Acquire)
+    }
     pub fn accept_until(&self, deadline: Instant) -> io::Result<Option<Connection>> {
         loop {
             match self.inner.accept() {
                 Ok((stream, _)) => {
                     // The accepted socket is immediately dropped if quota is exhausted.
-                    self.active.fetch_update(Ordering::AcqRel, Ordering::Acquire, |n| {
-                        (n < self.limits.max_connections).then_some(n + 1)
-                    }).map_err(|_| io::Error::new(io::ErrorKind::WouldBlock, "connection admission full"))?;
+                    self.active
+                        .fetch_update(Ordering::AcqRel, Ordering::Acquire, |n| {
+                            (n < self.limits.max_connections).then_some(n + 1)
+                        })
+                        .map_err(|_| {
+                            io::Error::new(io::ErrorKind::WouldBlock, "connection admission full")
+                        })?;
                     let id = self.issued.fetch_add(1, Ordering::AcqRel) + 1;
-                    if id == 0 { self.active.fetch_sub(1, Ordering::AcqRel); return Err(io::Error::other("connection identity overflow")); }
-                    if let Err(e) = stream.set_read_timeout(Some(self.limits.io_timeout))
-                        .and_then(|()| stream.set_write_timeout(Some(self.limits.io_timeout))) {
+                    if id == 0 {
+                        self.active.fetch_sub(1, Ordering::AcqRel);
+                        return Err(io::Error::other("connection identity overflow"));
+                    }
+                    if let Err(e) = stream
+                        .set_read_timeout(Some(self.limits.io_timeout))
+                        .and_then(|()| stream.set_write_timeout(Some(self.limits.io_timeout)))
+                    {
                         self.active.fetch_sub(1, Ordering::AcqRel);
                         return Err(e);
                     }
                     return Ok(Some(Connection {
                         socket: stream,
-                        source: SessionId { supervisor_epoch: self.epoch, connection: id },
+                        source: SessionId {
+                            supervisor_epoch: self.epoch,
+                            connection: id,
+                        },
                         limits: self.limits,
                         active: Arc::clone(&self.active),
                     }));
@@ -114,7 +144,9 @@ pub struct Connection {
     active: Arc<AtomicUsize>,
 }
 impl Connection {
-    pub fn source(&self) -> SessionId { self.source }
+    pub fn source(&self) -> SessionId {
+        self.source
+    }
     pub fn read_frame(&mut self) -> io::Result<Frame> {
         let mut header = [0u8; 7];
         self.socket.read_exact(&mut header)?;
@@ -125,14 +157,24 @@ impl Connection {
             || size > self.limits.frame_max - 8
             || (kind == 8 && (channel != 0 || size != 0))
         {
-            return Err(io::Error::new(io::ErrorKind::InvalidData, "invalid AMQP frame header"));
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "invalid AMQP frame header",
+            ));
         }
         let mut payload = vec![0; size + 1];
         self.socket.read_exact(&mut payload)?;
         if payload.pop() != Some(AMQP_FRAME_END) {
-            return Err(io::Error::new(io::ErrorKind::InvalidData, "bad AMQP frame end"));
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "bad AMQP frame end",
+            ));
         }
-        Ok(Frame { kind, channel, payload })
+        Ok(Frame {
+            kind,
+            channel,
+            payload,
+        })
     }
     pub fn send_frames(&mut self, frames: &[Frame]) -> io::Result<()> {
         // Reject malformed sequences before writing *any* bytes.
@@ -141,7 +183,10 @@ impl Connection {
                 || f.payload.len() > self.limits.frame_max - 8
                 || (f.kind == 8 && (f.channel != 0 || !f.payload.is_empty()))
             {
-                return Err(io::Error::new(io::ErrorKind::InvalidInput, "outgoing AMQP frame rejected"));
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    "outgoing AMQP frame rejected",
+                ));
             }
         }
         for f in frames {
@@ -158,10 +203,19 @@ impl Connection {
     pub fn publish_frame(&mut self, ingress: &SyncSender<DataIngress>) -> io::Result<()> {
         let frame = self.read_frame()?;
         // No blocking carrier call, no dropped frame masquerading as accepted mail.
-        match ingress.try_send(DataIngress { source: self.source, frame }) {
+        match ingress.try_send(DataIngress {
+            source: self.source,
+            frame,
+        }) {
             Ok(()) => Ok(()),
-            Err(TrySendError::Full(_)) => Err(io::Error::new(io::ErrorKind::WouldBlock, "actor mailbox full")),
-            Err(TrySendError::Disconnected(_)) => Err(io::Error::new(io::ErrorKind::BrokenPipe, "actor mailbox closed")),
+            Err(TrySendError::Full(_)) => Err(io::Error::new(
+                io::ErrorKind::WouldBlock,
+                "actor mailbox full",
+            )),
+            Err(TrySendError::Disconnected(_)) => Err(io::Error::new(
+                io::ErrorKind::BrokenPipe,
+                "actor mailbox closed",
+            )),
         }
     }
 }

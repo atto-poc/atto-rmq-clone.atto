@@ -43,6 +43,8 @@ type classicQueue struct {
 	ready      []message
 	consumers  []*consumer
 	rr         int
+	count      int
+	bytes      int
 }
 type binding struct{ queue, key string }
 type exchange struct {
@@ -52,6 +54,7 @@ type exchange struct {
 type broker struct {
 	mu        sync.Mutex
 	nextID    uint64
+	totalBytes int
 	queues    map[string]*classicQueue
 	exchanges map[string]*exchange
 }
@@ -144,6 +147,7 @@ func (c *client) close() {
 		}
 		for name, q := range c.b.queues {
 			if q.exclusive == c.id {
+				c.b.totalBytes -= q.bytes
 				delete(c.b.queues, name)
 			}
 		}
@@ -473,7 +477,7 @@ func (c *client) queueDeclare(ch uint16, p []byte) error {
 	}
 	c.b.mu.Lock()
 	q := c.b.queues[name]
-	if q == nil && flags&1 == 0 {
+	if q == nil && flags&1 == 0 && len(c.b.queues) < 256 {
 		q = &classicQueue{name: name}
 		if flags&4 != 0 {
 			q.exclusive = c.id
@@ -676,8 +680,12 @@ func (c *client) publish(ch uint16, p []byte) error {
 	c.b.mu.Lock()
 	targets, err := c.b.targets(exchangeName, key)
 	if err == nil {
+		if c.b.totalBytes+len(m.body)*len(targets) > 64<<20 {
+			err = errors.New("broker full")
+		}
 		for _, qName := range targets {
-			if len(c.b.queues[qName].ready) >= maxQueued {
+			q := c.b.queues[qName]
+			if q.count >= maxQueued || q.bytes+len(m.body) > 16<<20 {
 				err = errors.New("queue full")
 				break
 			}
@@ -685,7 +693,11 @@ func (c *client) publish(ch uint16, p []byte) error {
 	}
 	if err == nil {
 		for _, qName := range targets {
-			c.b.queues[qName].ready = append(c.b.queues[qName].ready, m)
+			q := c.b.queues[qName]
+			q.ready = append(q.ready, m)
+			q.count++
+			q.bytes += len(m.body)
+			c.b.totalBytes += len(m.body)
 		}
 	}
 	state := c.channels[ch]
@@ -851,6 +863,10 @@ func (b *broker) dispatch(name string) {
 		tag := st.nextDelivery
 		if !chosen.noAck {
 			st.outstanding[tag] = inFlight{queue: name, msg: m}
+		} else {
+			q.count--
+			q.bytes -= len(m.body)
+			b.totalBytes -= len(m.body)
 		}
 		b.mu.Unlock()
 		args := append(short(chosen.tag), u64(tag)...)
@@ -902,6 +918,10 @@ func (c *client) get(ch uint16, p []byte) error {
 	tag := st.nextDelivery
 	if noAck&1 == 0 {
 		st.outstanding[tag] = inFlight{queue: name, msg: m}
+	} else {
+		q.count--
+		q.bytes -= len(m.body)
+		c.b.totalBytes -= len(m.body)
 	}
 	count := uint32(len(q.ready))
 	c.b.mu.Unlock()
@@ -950,6 +970,11 @@ func (c *client) ack(ch uint16, p []byte, mode int) error {
 				affected[item.queue] = true
 			}
 		} else {
+			if q := c.b.queues[item.queue]; q != nil {
+				q.count--
+				q.bytes -= len(item.msg.body)
+				c.b.totalBytes -= len(item.msg.body)
+			}
 			affected[item.queue] = true
 		}
 	}

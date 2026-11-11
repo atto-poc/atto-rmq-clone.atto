@@ -65,6 +65,8 @@ type client struct {
 	writeMu   sync.Mutex
 	closeOnce sync.Once
 	channels  map[uint16]*channelState // exclusively under b.mu
+	closing   map[uint16]bool          // channel.close awaiting close-ok, under b.mu
+	frameMax  int                      // immutable after connection.tune-ok
 }
 
 func newBroker() *broker {
@@ -82,14 +84,14 @@ func (b *broker) serve(sock net.Conn) {
 	b.nextID++
 	id := b.nextID
 	b.mu.Unlock()
-	c := &client{b: b, sock: sock, id: id, channels: make(map[uint16]*channelState)}
+	c := &client{b: b, sock: sock, id: id, channels: make(map[uint16]*channelState), closing: make(map[uint16]bool), frameMax: maxFrame}
 	defer c.close()
 	if err := c.handshake(); err != nil {
 		return
 	}
 	for {
 		_ = sock.SetReadDeadline(time.Now().Add(120 * time.Second))
-		f, err := readFrame(sock)
+		f, err := c.readFrame()
 		if err != nil {
 			return
 		}
@@ -124,6 +126,11 @@ func (b *broker) serve(sock net.Conn) {
 			continue
 		}
 		if class == 20 && op == 41 {
+			b.mu.Lock()
+			closing := c.closing[f.channel]
+			delete(c.closing, f.channel)
+			b.mu.Unlock()
+			if !closing { return } // forged close-ok on an active/unknown channel
 			continue
 		}
 		b.mu.Lock()
@@ -210,11 +217,20 @@ func (c *client) dropChannelLocked(ch uint16) []string {
 	}
 	return affected
 }
+// readFrame enforces the negotiated per-connection frame size before dispatch.
+func (c *client) readFrame() (frame, error) {
+	f, err := readFrame(c.sock)
+	if err != nil { return frame{}, err }
+	if len(f.body) + 8 > c.frameMax { return frame{}, errors.New("frame exceeds negotiated frame_max") }
+	return f, nil
+}
+
 func (c *client) sendFrames(fs ...frame) error {
 	c.writeMu.Lock()
 	defer c.writeMu.Unlock()
 	_ = c.sock.SetWriteDeadline(time.Now().Add(10 * time.Second))
 	for _, f := range fs {
+		if len(f.body) + 8 > c.frameMax { return errors.New("outgoing frame exceeds negotiated frame_max") }
 		if err := writeFrame(c.sock, f); err != nil {
 			return err
 		}
@@ -234,7 +250,7 @@ func (c *client) sendContent(ch uint16, op uint16, args []byte, m message) error
 	header := append(append(append(u16(60), u16(0)...), u64(uint64(len(m.body)))...), props...)
 	fs = append(fs, frame{typ: frameHeader, channel: ch, body: header})
 	for offset := 0; offset < len(m.body); {
-		end := offset + maxFrame - 8
+		end := offset + c.frameMax - 8
 		if end > len(m.body) {
 			end = len(m.body)
 		}
@@ -244,7 +260,7 @@ func (c *client) sendContent(ch uint16, op uint16, args []byte, m message) error
 	return c.sendFrames(fs...)
 }
 func (c *client) expect(ch, class, op uint16) ([]byte, error) {
-	f, err := readFrame(c.sock)
+	f, err := c.readFrame()
 	if err != nil {
 		return nil, err
 	}
@@ -335,6 +351,7 @@ func (c *client) handshake() error {
 	if d.remaining() != 0 || channels > maxChannels || (frameLimit != 0 && (frameLimit < 4096 || frameLimit > maxFrame)) || heartbeat != 0 {
 		return errors.New("unsupported tune settings")
 	}
+	if frameLimit != 0 { c.frameMax = int(frameLimit) }
 	p, err = c.expect(0, 10, 40)
 	if err != nil {
 		return err
@@ -365,6 +382,7 @@ func (c *client) openChannel(ch uint16, p []byte) error {
 	}
 	c.b.mu.Lock()
 	_, exists := c.channels[ch]
+	if c.closing[ch] { exists = true } // do not reuse channel before channel.close-ok
 	if !exists {
 		c.channels[ch] = &channelState{outstanding: make(map[uint64]inFlight), consumers: make(map[string]string)}
 	}
@@ -376,6 +394,9 @@ func (c *client) openChannel(ch uint16, p []byte) error {
 }
 func (c *client) channelError(ch, reply, class, op uint16, reason string) error {
 	c.dropChannel(ch)
+	c.b.mu.Lock()
+	c.closing[ch] = true
+	c.b.mu.Unlock()
 	if len(reason) > 150 {
 		reason = reason[:150]
 	}
@@ -620,7 +641,7 @@ func (b *broker) targets(exchangeName, key string) ([]string, error) {
 	return result, nil
 }
 func (c *client) readContent(ch uint16, exchange, key string) (message, error) {
-	f, err := readFrame(c.sock)
+	f, err := c.readFrame()
 	if err != nil {
 		return message{}, err
 	}

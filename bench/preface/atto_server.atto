@@ -1,3 +1,5 @@
+use namespace bench;
+
 // EXPERIMENTAL: AMQP 0-9-1 native guest preface only, NOT a broker.
 // Java #2894 NIO2 socket Futures and legacy-inline actor smoke. The
 // namespace external-mtd actor broker remains blocked on compiler lowering.

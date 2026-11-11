@@ -2,8 +2,8 @@
 //! source-byte invariant test. Never substitute the Go reference for the guest.
 use atto_rmq_wire_tests::{decode_method, read_frame, PROTOCOL_HEADER};
 use std::env;
-use std::io::{Read, Shutdown, Write};
-use std::net::TcpStream;
+use std::io::{Read, Write};
+use std::net::{Shutdown, TcpStream};
 use std::process::{Child, Command, Stdio};
 use std::thread;
 use std::time::{Duration, Instant};

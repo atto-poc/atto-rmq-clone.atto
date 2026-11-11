@@ -10,7 +10,7 @@ fn actor_sources_follow_namespace_declaration_and_ingress_rules() {
         (CONNECTION, "ConnectionActor"),
         (CHANNEL, "ChannelActor"),
     ] {
-        assert!(source.starts_with("//"));
+        assert!(source.starts_with("use namespace rmq_transport;\n"));
         assert!(source.contains("namespace rmq_transport;"));
         assert!(source.contains(&format!("declare actor {name};")));
         assert!(source.contains(&format!("define state on actor {name} as")));

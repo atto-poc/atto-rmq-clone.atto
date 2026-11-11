@@ -673,7 +673,7 @@ func (c *client) readContent(ch uint16, exchange, key string) (message, error) {
 	}
 	data := make([]byte, 0, int(size))
 	for uint64(len(data)) < size {
-		part, err := readFrame(c.sock)
+		part, err := c.readFrame()
 		if err != nil {
 			return message{}, err
 		}

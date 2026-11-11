@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 
 fn connect_guest(port: u16) -> io::Result<TcpStream> {
     let deadline = Instant::now() + Duration::from_secs(10);
-    let mut socket = loop {
+    let socket = loop {
         match TcpStream::connect(("127.0.0.1", port)) {
             Ok(s) => break s,
             Err(err) => {

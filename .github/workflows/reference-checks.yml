@@ -18,6 +18,11 @@ jobs:
         with:
           go-version-file: reference/go/go.mod
           cache: false
+      - name: Atto namespace source gate (not native compilation)
+        working-directory: .
+        run: |
+          bash ci/check-namespace.sh
+          bash ci/test-namespace-gate.sh
       - name: Formatting
         run: |
           test -z "$(gofmt -l .)"

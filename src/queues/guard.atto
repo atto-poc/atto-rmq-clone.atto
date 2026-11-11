@@ -1,7 +1,7 @@
 use namespace queues;
 
 // Queue admission guard; actor-owned mutation, durable store, and Raft are pending.
-define module rmq_queue_guard
+define module rmq_queue_guard as
   pub fnc can_accept(int queued, int limit): bool {
     if queued < 0 then
       return false;

@@ -1,0 +1,33 @@
+name: protocol-reference-checks
+on:
+  pull_request:
+  push:
+    branches: [main, feat/amqp-classic-bootstrap]
+permissions:
+  contents: read
+jobs:
+  go-reference:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: reference/go
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: reference/go/go.mod
+          cache: false
+      - name: Formatting
+        run: |
+          test -z "$(gofmt -l .)"
+      - name: Tests with race detector
+        run: go test -race -count=1 -v ./...
+      - name: Vet
+        run: go vet ./...
+      - name: Source implementation gate
+        working-directory: .
+        run: |
+          test -f src/main.atto
+          test -f docs/raft-invariants.md
+          echo "Reference Go tests do NOT prove native AttoLang execution."

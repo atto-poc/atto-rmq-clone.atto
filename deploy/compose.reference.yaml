@@ -1,0 +1,19 @@
+# Linux Docker Engine ONLY, local test harness; NOT a production deployment.
+# Host networking is necessary so loopback inside the container is the host loopback.
+services:
+  amqp-reference:
+    build:
+      context: ../reference/go
+      dockerfile: Dockerfile
+    network_mode: host
+    environment:
+      RMQ_USER: guest
+      RMQ_PASS: guest
+    command: ["/atto-rmq-reference", "-listen", "127.0.0.1:5672"]
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    pids_limit: 128
+    mem_limit: 256m

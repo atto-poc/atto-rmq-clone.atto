@@ -1,7 +1,7 @@
 use namespace queues;
 
 // Scalar envelope predicate; runtime also must validate opaque actor generations.
-define module rmq_delivery_guard
+define module rmq_delivery_guard as
   pub fnc same_channel(int owner, int owner_generation, int supplied, int supplied_generation): bool {
     if owner < 1 then
       return false;

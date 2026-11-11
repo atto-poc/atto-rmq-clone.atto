@@ -1,9 +1,8 @@
-// Opt-in genuine Atto Java/GraalVM AMQP 0-9-1 protocol preface probe.
-// Requires Java compiler #2894 async NIO Future sockets + legacy actor mailbox.
-// This is not the namespace actor broker, does not authenticate, does not
-// advertise queue support, and must never be deployed as a production server.
+// EXPERIMENTAL: AMQP 0-9-1 native guest preface only, NOT a broker.
+// Java #2894 NIO2 socket Futures and legacy-inline actor smoke. The
+// namespace external-mtd actor broker remains blocked on compiler lowering.
 define actor AmqpPrefaceProbe as
-  receive(ActorMail<Array<int>> mail): void {
+  receive(ActorMail<List<int>> mail): void {
     self.send(mail.value);
     self.end();
     return;
@@ -11,26 +10,18 @@ define actor AmqpPrefaceProbe as
 end
 
 pub async routine main(): void {
-  val worker = spawn AmqpPrefaceProbe();
-  await worker.get_ready();
   val listener = await network.listen_async("127.0.0.1", 15674);
   val socket = await listener.accept_async();
 
-  // TCP is a byte stream, never a record/message transport. Read until
-  // exactly eight protocol bytes are accumulated, or fail closed on EOF.
-  // At most eight read operations and eight owned bytes can be admitted here.
-  // This does not yet parse arbitrary AMQP frames or pipeline subsequent data.
-  let mut Array<int> header = new Array<int>();
+  // TCP is a stream: an 8-byte preface may require up to 8 reads.
+  // Bounded by <=8 read calls, <=8 buffered bytes and NIO2 per-read timeout.
+  let mut List<int> header = [];
   for let attempt = 0; attempt < 8; attempt++ do
     if header.size < 8; do
       val fragment = await socket.read_bytes_async(8 - header.size);
       if fragment.size == 0; do
-        // EOF before the full preface: stop the actor and retire the socket.
-        worker.send(header);
-        val eof_ack = (await worker.outputs.next()).value.unwrap();
         await socket.close_async();
         await listener.close_async();
-        await worker.get_done();
         return;
       fi
       for let j = 0; j < fragment.size; j++ do
@@ -38,76 +29,71 @@ pub async routine main(): void {
       done
     fi
   done
+
   if header.size != 8; do
     await socket.close_async();
     await listener.close_async();
     return;
   fi
-  // Mailbox round-trip is real actor behavior, not host-side dispatch.
-  // Use a fixed eight-byte prefix as the owned message into the actor.
+
+  // Reject malformed/unsupported headers before any actor mail is sent.
+  if header.get(0) != 65; do
+    await socket.close_async();
+    await listener.close_async();
+    return;
+  fi
+  if header.get(1) != 77; do
+    await socket.close_async();
+    await listener.close_async();
+    return;
+  fi
+  if header.get(2) != 81; do
+    await socket.close_async();
+    await listener.close_async();
+    return;
+  fi
+  if header.get(3) != 80; do
+    await socket.close_async();
+    await listener.close_async();
+    return;
+  fi
+  if header.get(4) != 0; do
+    await socket.close_async();
+    await listener.close_async();
+    return;
+  fi
+  if header.get(5) != 0; do
+    await socket.close_async();
+    await listener.close_async();
+    return;
+  fi
+  if header.get(6) != 9; do
+    await socket.close_async();
+    await listener.close_async();
+    return;
+  fi
+  if header.get(7) != 1; do
+    await socket.close_async();
+    await listener.close_async();
+    return;
+  fi
+
+  // Actor admission is deliberately after protocol version validation.
+  val worker = spawn AmqpPrefaceProbe();
+  await worker.get_ready();
   worker.send(header);
   val received = (await worker.outputs.next()).value.unwrap();
   val admitted = received.value;
-
   if admitted.size != 8; do
     await socket.close_async();
     await listener.close_async();
     await worker.get_done();
     return;
   fi
-  // Compare the AMQP magic/version exactly; reject every other preface.
-  if admitted.get(0) != 65; do
-    await socket.close_async();
-    await listener.close_async();
-    await worker.get_done();
-    return;
-  fi
-  if admitted.get(1) != 77; do
-    await socket.close_async();
-    await listener.close_async();
-    await worker.get_done();
-    return;
-  fi
-  if admitted.get(2) != 81; do
-    await socket.close_async();
-    await listener.close_async();
-    await worker.get_done();
-    return;
-  fi
-  if admitted.get(3) != 80; do
-    await socket.close_async();
-    await listener.close_async();
-    await worker.get_done();
-    return;
-  fi
-  if admitted.get(4) != 0; do
-    await socket.close_async();
-    await listener.close_async();
-    await worker.get_done();
-    return;
-  fi
-  if admitted.get(5) != 0; do
-    await socket.close_async();
-    await listener.close_async();
-    await worker.get_done();
-    return;
-  fi
-  if admitted.get(6) != 9; do
-    await socket.close_async();
-    await listener.close_async();
-    await worker.get_done();
-    return;
-  fi
-  if admitted.get(7) != 1; do
-    await socket.close_async();
-    await listener.close_async();
-    await worker.get_done();
-    return;
-  fi
-  // Constant valid AMQP connection.start method frame:
-  // class=10, method=10, server-properties empty, mechanisms PLAIN,
-  // locales en_US. This response alone does not complete negotiation.
-  let mut Array<int> start = new Array<int>();
+
+  // One canonical connection.start frame, no authentication or tune/open.
+  // List<int> is the NIO2 write_bytes_async parameter type.
+  let mut List<int> start = [];
   start.add(1);
   start.add(0);
   start.add(0);

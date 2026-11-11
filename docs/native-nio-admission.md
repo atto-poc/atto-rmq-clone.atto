@@ -22,10 +22,10 @@ This temporary **legacy inline actor** is solely for NIO guest execution proof. 
 `examples/native-async-nio-amqp-preface.atto` attempts a real Atto async-NIO
 socket and **legacy-inline** actor mail turn to read the 8-byte AMQP 0-9-1
 preface and return exactly one `connection.start` method frame. It is a
-**one-connection, single-read, loopback-only protocol probe**. It intentionally
+**one-connection, bounded 8-read/8-byte loopback-only protocol probe**. It intentionally
 does not send `connection.tune`, authenticate `connection.start-ok`, maintain
-channels/queues or support TCP fragmentation. A partial/invalid header fails
-closed. Do not label it a working AMQP 0-9-1 server.
+channels/queues or provide a production TCP decoder. Up to 8 fragmented preface reads are
+accepted; malformed or truncated input fails closed. Do not label it a working AMQP 0-9-1 server.
 
 `tests/rust-wire/tests/native_atto_preface.rs` validates class=10, method=10,
 the server properties / `PLAIN` / `en_US` bytes and guest process exit using
@@ -49,12 +49,12 @@ production `src/main.atto` stays fail-closed until actual actor/transport
 integration and full AMQP authentication are implemented.
 
 ## Fragmented preface handling (revision)
-The preface candidate now uses a bounded `Array<int>` accumulator and a
+The preface candidate now uses a bounded `List<int>` accumulator and a
 maximum of eight sequential `read_bytes_async(remaining)` operations. A
 successful short read does **not** imply message completion; EOF before eight
 bytes explicitly retires the guest socket. No read or state loan crosses an
-actor critical section. The single actor receives a detached eight-byte
-message only after preface accumulation. This is still a **legacy inline
+actor critical section. The legacy-inline actor is spawned and receives the validated eight-byte
+message only after the entire header has passed protocol/version validation. This is still a **legacy inline
 actor smoke**, not namespace `external mtd` lowering.
 
 The independent Rust guest-client vectors must send the same eight-byte
@@ -63,3 +63,5 @@ premature EOF, and no unsolicited `connection.start` on bad preface are
 negative gates. These are guest **candidates** until a real compiler and
 nonzero-step run executes them; do not infer that source validity means
 native execution.
+
+**Compiler/type-check gate:** the Java #2894 draft NIO writer admits `List<int>`, not an arbitrary `Array<int>` receiver. The source now creates both the reassembly buffer and outgoing frame using `List<int>`. The Rust source-byte test remains static-only, while real guest integration cases are ignored unless explicitly run with a pinned compiler. No claims of Java parser/typechecker success are made on this PR head.

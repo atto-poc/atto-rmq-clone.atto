@@ -61,7 +61,10 @@ impl Client {
             .set_write_timeout(Some(Duration::from_secs(4)))
             .unwrap();
         stream.set_nodelay(true).unwrap();
-        Self { stream, frame_max: 131_072 }
+        Self {
+            stream,
+            frame_max: 131_072,
+        }
     }
 
     fn new(address: &str) -> Self {
@@ -109,7 +112,10 @@ impl Client {
 
     fn recv(&mut self) -> Frame {
         let response = read_frame(&mut self.stream).expect("read response");
-        assert!(response.payload.len() + 8 <= self.frame_max, "server violated negotiated frame_max");
+        assert!(
+            response.payload.len() + 8 <= self.frame_max,
+            "server violated negotiated frame_max"
+        );
         response
     }
 
@@ -377,8 +383,12 @@ fn rust_wire_fixture_encodes_published_frames_with_valid_terminator() {
 fn queue_byte_limit_returns_channel_error_without_false_confirm() {
     let server = Server::launch();
     let mut c = Client::new(&server.address);
-    c.stream.set_read_timeout(Some(Duration::from_secs(20))).unwrap();
-    c.stream.set_write_timeout(Some(Duration::from_secs(20))).unwrap();
+    c.stream
+        .set_read_timeout(Some(Duration::from_secs(20)))
+        .unwrap();
+    c.stream
+        .set_write_timeout(Some(Duration::from_secs(20)))
+        .unwrap();
     c.open_channel(1);
     c.declare_queue(1, "rust.byte-limit", 0);
     c.send_method(1, 85, 10, &[0]);
@@ -387,11 +397,18 @@ fn queue_byte_limit_returns_channel_error_without_false_confirm() {
     for expected in 1..=4u64 {
         c.publish(1, "rust.byte-limit", &body, &[0, 0]);
         let params = c.expect(1, 60, 80);
-        assert_eq!(u64::from_be_bytes(params[0..8].try_into().unwrap()), expected);
+        assert_eq!(
+            u64::from_be_bytes(params[0..8].try_into().unwrap()),
+            expected
+        );
     }
     c.publish(1, "rust.byte-limit", &body, &[0, 0]);
     let params = c.expect(1, 20, 40);
-    assert_eq!(reply_code(&params), 506, "over-limit publish must be rejected");
+    assert_eq!(
+        reply_code(&params),
+        506,
+        "over-limit publish must be rejected"
+    );
 }
 
 #[test]

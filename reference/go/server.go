@@ -130,7 +130,9 @@ func (b *broker) serve(sock net.Conn) {
 			closing := c.closing[f.channel]
 			delete(c.closing, f.channel)
 			b.mu.Unlock()
-			if !closing { return } // forged close-ok on an active/unknown channel
+			if !closing {
+				return
+			} // forged close-ok on an active/unknown channel
 			continue
 		}
 		b.mu.Lock()
@@ -217,11 +219,16 @@ func (c *client) dropChannelLocked(ch uint16) []string {
 	}
 	return affected
 }
+
 // readFrame enforces the negotiated per-connection frame size before dispatch.
 func (c *client) readFrame() (frame, error) {
 	f, err := readFrame(c.sock)
-	if err != nil { return frame{}, err }
-	if len(f.body) + 8 > c.frameMax { return frame{}, errors.New("frame exceeds negotiated frame_max") }
+	if err != nil {
+		return frame{}, err
+	}
+	if len(f.body)+8 > c.frameMax {
+		return frame{}, errors.New("frame exceeds negotiated frame_max")
+	}
 	return f, nil
 }
 
@@ -230,7 +237,9 @@ func (c *client) sendFrames(fs ...frame) error {
 	defer c.writeMu.Unlock()
 	_ = c.sock.SetWriteDeadline(time.Now().Add(10 * time.Second))
 	for _, f := range fs {
-		if len(f.body) + 8 > c.frameMax { return errors.New("outgoing frame exceeds negotiated frame_max") }
+		if len(f.body)+8 > c.frameMax {
+			return errors.New("outgoing frame exceeds negotiated frame_max")
+		}
 		if err := writeFrame(c.sock, f); err != nil {
 			return err
 		}
@@ -351,7 +360,9 @@ func (c *client) handshake() error {
 	if d.remaining() != 0 || channels > maxChannels || (frameLimit != 0 && (frameLimit < 4096 || frameLimit > maxFrame)) || heartbeat != 0 {
 		return errors.New("unsupported tune settings")
 	}
-	if frameLimit != 0 { c.frameMax = int(frameLimit) }
+	if frameLimit != 0 {
+		c.frameMax = int(frameLimit)
+	}
 	p, err = c.expect(0, 10, 40)
 	if err != nil {
 		return err
@@ -382,7 +393,9 @@ func (c *client) openChannel(ch uint16, p []byte) error {
 	}
 	c.b.mu.Lock()
 	_, exists := c.channels[ch]
-	if c.closing[ch] { exists = true } // do not reuse channel before channel.close-ok
+	if c.closing[ch] {
+		exists = true
+	} // do not reuse channel before channel.close-ok
 	if !exists {
 		c.channels[ch] = &channelState{outstanding: make(map[uint64]inFlight), consumers: make(map[string]string)}
 	}

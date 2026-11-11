@@ -25,6 +25,14 @@ See [Architecture](docs/architecture.md), [Compatibility matrix](docs/amqp-compa
 
 **Official compatibility references:** [AMQP 0-9-1](https://www.rabbitmq.com/tutorials/amqp-concepts), [channels](https://www.rabbitmq.com/docs/channels), [publisher confirms](https://www.rabbitmq.com/docs/confirms), [quorum queues](https://www.rabbitmq.com/docs/quorum-queues).
 
+## Verified compiled AttoLang AMQP preface milestone (2026-11-11)
+
+The **experimental preface-only** Atto guest at `examples/native-async-nio-amqp-preface.atto` has been compiled and executed by a pinned Java/GraalVM Truffle Atto compiler snapshot (guest Git blob `c68b33eb3c8be82c8debea04b8d02effa263b623`). An **independent Rust TCP client** at `tests/rust-wire/src/bin/amqp_guest_probe.rs` (blob `7a5415736520ecc388b09dac5abdd888392bee18`) passed three real-guest scenarios: fragmented valid AMQP header and canonical 36-byte `connection.start`, unsupported protocol version rejected, and EOF-truncated header rejected without a response.
+
+[Executed private source-pinned guest/Rust CI #43103297359](https://github.com/voxletra/voxletra-e2e/actions/runs/43103297359): source verification, Rust client build, genuine compiler+Truffle guest JUnit, **1 test/0 failures/0 errors/0 skipped**. The compiler snapshot is a development candidate; **not** Java mainline or LLVM parity. This temporary guest uses legacy inline actor syntax and explicitly scoped `SHARED_MEMORY` in its test context. The intended namespace `external mtd` actors and production `src/main.atto` remain non-executable/fail-closed.
+
+This is **not a working RabbitMQ broker**: no `start-ok` authentication, `tune/open`, channels, publish/consume/ACK, persistent classic queues or replicated quorum queues have executed in Atto. [Evidence and next gates](docs/native-nio-admission.md).
+
 ## Independent Rust TCP compatibility tests
 
 The reference server is written in Go solely as a temporary, loopback-only wire implementation. **Rust is the independent black-box protocol test client** (no Python, no external crates), and both Rust tests and the existing Go race tests run in CI.

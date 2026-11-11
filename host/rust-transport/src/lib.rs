@@ -18,7 +18,7 @@ fn valid_frame_shape(kind: u8, channel: u16, size: usize, frame_max: usize) -> b
         return false;
     }
     match kind {
-        1 => true, // connection methods use channel 0; other methods do not.
+        1 => true,             // connection methods use channel 0; other methods do not.
         2 | 3 => channel != 0, // content headers and bodies are channel-bound.
         8 => channel == 0 && size == 0,
         _ => false,
@@ -249,12 +249,8 @@ mod tests {
 
     #[test]
     fn exhausted_session_counter_never_wraps_or_leaks_admission_credit() {
-        let listener = Listener::bind_loopback(
-            "127.0.0.1:0".parse().unwrap(),
-            Limits::default(),
-            17,
-        )
-        .unwrap();
+        let listener =
+            Listener::bind_loopback("127.0.0.1:0".parse().unwrap(), Limits::default(), 17).unwrap();
         listener.issued.store(u64::MAX, Ordering::Release);
         for _ in 0..2 {
             let _peer = TcpStream::connect(listener.local_addr().unwrap()).unwrap();

@@ -40,25 +40,6 @@ fn run(label: &str, port: u16) -> io::Result<()> {
         return Err(io::Error::new(io::ErrorKind::InvalidInput, "label and port required"));
     }
     let addr = SocketAddr::V4(SocketAddrV4::new(Ipv4Addr::LOCALHOST, port));
-    // Startup probe has no successful socket until the server is actually ready.
-    // Count startup wait as neither warmup nor measurement.
-    let deadline = Instant::now() + Duration::from_secs(20);
-    loop {
-        match TcpStream::connect_timeout(&addr, Duration::from_millis(200)) {
-            Ok(socket) => {
-                // This empty connection would consume one server admission and
-                // violate a fixed connection budget. Never open a readiness probe.
-                drop(socket);
-                return Err(io::Error::other("unsafe readiness probe unexpectedly connected"));
-            }
-            Err(e) if Instant::now() >= deadline => return Err(e),
-            Err(_) => {
-                // Try the first real request instead; retries only transient
-                // connection refusal and do not count towards the 450 samples.
-                break;
-            }
-        }
-    }
     let mut first = true;
     for trial in 0..TRIALS {
         for _ in 0..WARMUP {

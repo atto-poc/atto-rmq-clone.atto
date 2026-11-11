@@ -1,7 +1,9 @@
+use namespace rmq_transport;
+
 // PROPOSED NAMESPACE ACTOR CONTRACT — NOT YET COMPILED BY THE JAVA/LLVM
 // BACKENDS. This source deliberately uses the agreed AttoLang actor grammar.
 // Do not treat text/source tests as native guest execution evidence.
-namespace rmq_transport;
+
 
 declare actor ConnectionActor;
 

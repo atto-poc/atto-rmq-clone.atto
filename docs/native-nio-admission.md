@@ -47,3 +47,19 @@ This test is **NOT_EXECUTED** until real compiler-backed JUnit/guest receipts
 appear; the namespace actor runtime in Java #2892 remains static-only, and the
 production `src/main.atto` stays fail-closed until actual actor/transport
 integration and full AMQP authentication are implemented.
+
+## Fragmented preface handling (revision)
+The preface candidate now uses a bounded `Array<int>` accumulator and a
+maximum of eight sequential `read_bytes_async(remaining)` operations. A
+successful short read does **not** imply message completion; EOF before eight
+bytes explicitly retires the guest socket. No read or state loan crosses an
+actor critical section. The single actor receives a detached eight-byte
+message only after preface accumulation. This is still a **legacy inline
+actor smoke**, not namespace `external mtd` lowering.
+
+The independent Rust guest-client vectors must send the same eight-byte
+header in 1-byte, 2+3+3-byte, and complete slices; malformed versions,
+premature EOF, and no unsolicited `connection.start` on bad preface are
+negative gates. These are guest **candidates** until a real compiler and
+nonzero-step run executes them; do not infer that source validity means
+native execution.

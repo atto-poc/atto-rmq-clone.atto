@@ -79,6 +79,7 @@ fn assert_closed_without_reply(stream: &mut TcpStream) {
 #[test]
 fn source_guest_emits_exact_canonical_connection_start_bytes() {
     // Static source check only. The opt-in guest test below proves execution.
+    assert!(GUEST_SOURCE.starts_with("use namespace examples;\n"));
     let values: Vec<u8> = GUEST_SOURCE
         .lines()
         .filter_map(|line| line.trim().strip_prefix("start.add("))

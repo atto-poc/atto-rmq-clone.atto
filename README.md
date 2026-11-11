@@ -24,3 +24,16 @@ Document the *exact Git commit/tree*, executed CI job steps, input compiler/runt
 See [Architecture](docs/architecture.md), [Compatibility matrix](docs/amqp-compatibility.md), [Raft safety](docs/raft-invariants.md), and [Roadmap](docs/roadmap.md).
 
 **Official compatibility references:** [AMQP 0-9-1](https://www.rabbitmq.com/tutorials/amqp-concepts), [channels](https://www.rabbitmq.com/docs/channels), [publisher confirms](https://www.rabbitmq.com/docs/confirms), [quorum queues](https://www.rabbitmq.com/docs/quorum-queues).
+
+## Independent Rust TCP compatibility tests
+
+The reference server is written in Go solely as a temporary, loopback-only wire implementation. **Rust is the independent black-box protocol test client** (no Python, no external crates), and both Rust tests and the existing Go race tests run in CI.
+
+```sh
+(cd reference/go && go build -o /tmp/atto-rmq-reference .)
+ATTO_RMQ_REFERENCE_BIN=/tmp/atto-rmq-reference \
+  cargo test --manifest-path tests/rust-wire/Cargo.toml --offline --all-targets
+cargo clippy --manifest-path tests/rust-wire/Cargo.toml --offline --all-targets -- -D warnings
+```
+
+The tests exercise actual TCP connections, frame boundary/mutation behavior, multiple AMQP channels, ACK/requeue, duplicate consumers, publish limits, topic bindings, exclusive queue cleanup, and negotiated frame sizes. See [the current audit](docs/audit-2026-11-11.md) for vulnerabilities, fixes and outstanding evidence. Passing these tests **does not** establish native Atto actor, durable classic queue, or Raft quorum functionality.

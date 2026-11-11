@@ -1,3 +1,5 @@
+use namespace queues;
+
 // Backend-independent scalar guards. This is a subset of a full queue actor.
 define module rmq_fifo_math
   pub fnc may_publish(int total_messages, int charged_bytes, int payload_bytes): bool {

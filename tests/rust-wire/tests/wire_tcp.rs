@@ -48,6 +48,7 @@ impl Drop for Server {
 
 struct Client {
     stream: TcpStream,
+    frame_max: usize,
 }
 
 impl Client {
@@ -60,11 +61,16 @@ impl Client {
             .set_write_timeout(Some(Duration::from_secs(4)))
             .unwrap();
         stream.set_nodelay(true).unwrap();
-        Self { stream }
+        Self { stream, frame_max: 131_072 }
     }
 
     fn new(address: &str) -> Self {
+        Self::with_frame_max(address, 131_072)
+    }
+
+    fn with_frame_max(address: &str, frame_max: u32) -> Self {
         let mut client = Self::raw(address);
+        client.frame_max = frame_max as usize;
         client.stream.write_all(PROTOCOL_HEADER).unwrap();
         client.expect(0, 10, 10);
         let mut start = empty_table().to_vec();
@@ -74,7 +80,7 @@ impl Client {
         client.send_method(0, 10, 11, &start);
         client.expect(0, 10, 30);
         let mut tune = 32u16.to_be_bytes().to_vec();
-        tune.extend(131_072u32.to_be_bytes());
+        tune.extend(frame_max.to_be_bytes());
         tune.extend(0u16.to_be_bytes());
         client.send_method(0, 10, 31, &tune);
         let mut open = short("/");
@@ -102,7 +108,9 @@ impl Client {
     }
 
     fn recv(&mut self) -> Frame {
-        read_frame(&mut self.stream).expect("read response")
+        let response = read_frame(&mut self.stream).expect("read response");
+        assert!(response.payload.len() + 8 <= self.frame_max, "server violated negotiated frame_max");
+        response
     }
 
     fn expect(&mut self, channel: u16, class: u16, operation: u16) -> Vec<u8> {
@@ -154,7 +162,7 @@ impl Client {
         header.extend((payload.len() as u64).to_be_bytes());
         header.extend(props);
         self.send_frame(2, channel, &header);
-        for fragment in payload.chunks(131_072 - 8) {
+        for fragment in payload.chunks(self.frame_max - 8) {
             self.send_frame(3, channel, fragment);
         }
     }
@@ -429,4 +437,44 @@ fn topic_bindings_match_without_duplicate_queue_delivery() {
     assert_eq!(c.get(1, "rust.topic.one", true).unwrap().2, b"t");
     assert_eq!(c.get(1, "rust.topic.two", true).unwrap().2, b"t");
     assert!(c.get(1, "rust.topic.two", true).is_none());
+}
+
+#[test]
+fn negotiated_small_frames_are_chunked_both_directions() {
+    let server = Server::launch();
+    let mut c = Client::with_frame_max(&server.address, 4096);
+    c.open_channel(1);
+    c.declare_queue(1, "rust.small-frames", 0);
+    let body = vec![0x3C; 16_001];
+    c.publish(1, "rust.small-frames", &body, &[0, 0]);
+    c.qos_barrier(1);
+    let (_, _, received) = c.get(1, "rust.small-frames", true).unwrap();
+    assert_eq!(body, received);
+}
+
+#[test]
+fn negotiated_small_frame_limit_is_enforced_on_ingress() {
+    let server = Server::launch();
+    let mut c = Client::with_frame_max(&server.address, 4096);
+    c.open_channel(1);
+    c.send_frame(1, 1, &vec![0; 4090]); // length + AMQP framing exceeds 4096
+    c.expect_disconnect();
+}
+
+#[test]
+fn a_closing_channel_cannot_reopen_until_close_ok() {
+    let server = Server::launch();
+    let mut c = Client::new(&server.address);
+    c.open_channel(1);
+    c.send_method(1, 60, 70, &[0, 0, 1, b'q', 0x80]); // reserved basic.get flag
+    assert_eq!(reply_code(&c.expect(1, 20, 40)), 540);
+    c.send_method(1, 20, 10, &short("")); // no channel.close-ok yet
+    c.expect_disconnect();
+
+    let mut recovered = Client::new(&server.address);
+    recovered.open_channel(1);
+    recovered.send_method(1, 60, 70, &[0, 0, 1, b'q', 0x80]);
+    assert_eq!(reply_code(&recovered.expect(1, 20, 40)), 540);
+    recovered.send_method(1, 20, 41, &[]);
+    recovered.open_channel(1);
 }

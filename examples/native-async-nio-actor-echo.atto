@@ -1,3 +1,5 @@
+use namespace examples;
+
 // Experimental Atto Java/GraalVM async NIO actor TCP smoke.
 // Uses legacy inline actor syntax ONLY to probe real async guest networking
 // while namespace + external mtd + sealed state execution remains unavailable.

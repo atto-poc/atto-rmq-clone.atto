@@ -178,82 +178,95 @@ func TestTopicMatching(t *testing.T) {
 }
 
 func TestQueueBudgetAccounting(t *testing.T) {
- c,b:=harness(t)
- openChannel(t,c,1)
- declareQueue(t,c,1,"budget")
- publishBody(t,c,1,"","budget",[]byte("test"))
- b.mu.Lock()
- if b.totalBytes!=4 || b.queues["budget"].bytes!=4 || b.queues["budget"].count!=1 {
-  t.Fatalf("bad enqueue accounting: global=%d queue=%+v",b.totalBytes,b.queues["budget"])
- }
- b.mu.Unlock()
- get:=append(append(u16(0),short("budget")...),0)
- sendMethod(t,c,1,60,70,get)
- params:=receiveMethod(t,c,1,60,71)
- tag:=binary.BigEndian.Uint64(params[:8])
- _,_=readFrame(c);_,_=readFrame(c)
- b.mu.Lock()
- if b.totalBytes!=4||b.queues["budget"].count!=1{t.Fatal("manual delivery must retain unsettled quota")}
- b.mu.Unlock()
- sendMethod(t,c,1,60,80,append(u64(tag),0))
- // A channel-close RPC acts as a barrier after the preceding unconfirmed ACK.
- sendMethod(t,c,1,20,40,append(append(append(u16(200),short("OK")...),u16(0)...),u16(0)...))
- receiveMethod(t,c,1,20,41)
- b.mu.Lock()
- if b.totalBytes!=0 || b.queues["budget"].bytes!=0 || b.queues["budget"].count!=0 {
-  t.Fatalf("ACK did not free quota: global=%d queue=%+v",b.totalBytes,b.queues["budget"])
- }
- b.mu.Unlock()
+	c, b := harness(t)
+	openChannel(t, c, 1)
+	declareQueue(t, c, 1, "budget")
+	publishBody(t, c, 1, "", "budget", []byte("test"))
+	b.mu.Lock()
+	if b.totalBytes != 4 || b.queues["budget"].bytes != 4 || b.queues["budget"].count != 1 {
+		t.Fatalf("bad enqueue accounting: global=%d queue=%+v", b.totalBytes, b.queues["budget"])
+	}
+	b.mu.Unlock()
+	get := append(append(u16(0), short("budget")...), 0)
+	sendMethod(t, c, 1, 60, 70, get)
+	params := receiveMethod(t, c, 1, 60, 71)
+	tag := binary.BigEndian.Uint64(params[:8])
+	_, _ = readFrame(c)
+	_, _ = readFrame(c)
+	b.mu.Lock()
+	if b.totalBytes != 4 || b.queues["budget"].count != 1 {
+		t.Fatal("manual delivery must retain unsettled quota")
+	}
+	b.mu.Unlock()
+	sendMethod(t, c, 1, 60, 80, append(u64(tag), 0))
+	// A channel-close RPC acts as a barrier after the preceding unconfirmed ACK.
+	sendMethod(t, c, 1, 20, 40, append(append(append(u16(200), short("OK")...), u16(0)...), u16(0)...))
+	receiveMethod(t, c, 1, 20, 41)
+	b.mu.Lock()
+	if b.totalBytes != 0 || b.queues["budget"].bytes != 0 || b.queues["budget"].count != 0 {
+		t.Fatalf("ACK did not free quota: global=%d queue=%+v", b.totalBytes, b.queues["budget"])
+	}
+	b.mu.Unlock()
 }
 
-func TestCompetingConsumePush(t *testing.T){
- c,_:=harness(t)
- openChannel(t,c,1)
- openChannel(t,c,2)
- declareQueue(t,c,1,"push")
- params:=append(append(u16(0),short("push")...),short("ctag")...)
- params=append(params,0)
- params=append(params,tableEmpty()...)
- sendMethod(t,c,2,60,20,params)
- receiveMethod(t,c,2,60,21)
- publishBody(t,c,1,"","push",[]byte("work"))
- delivery:=receiveMethod(t,c,2,60,60)
- d:=parse(delivery)
- name,err:=d.short()
- if err!=nil||name!="ctag"{t.Fatalf("unexpected consumer tag %q: %v",name,err)}
- tag,err:=d.uint64()
- if err!=nil||tag==0{t.Fatal("missing delivery tag")}
- header,err:=readFrame(c)
- if err!=nil||header.typ!=frameHeader{t.Fatal("missing content header")}
- body,err:=readFrame(c)
- if err!=nil||body.typ!=frameBody||string(body.body)!="work"{t.Fatal("missing pushed body")}
- sendMethod(t,c,2,60,80,append(u64(tag),0))
+func TestCompetingConsumePush(t *testing.T) {
+	c, _ := harness(t)
+	openChannel(t, c, 1)
+	openChannel(t, c, 2)
+	declareQueue(t, c, 1, "push")
+	params := append(append(u16(0), short("push")...), short("ctag")...)
+	params = append(params, 0)
+	params = append(params, tableEmpty()...)
+	sendMethod(t, c, 2, 60, 20, params)
+	receiveMethod(t, c, 2, 60, 21)
+	publishBody(t, c, 1, "", "push", []byte("work"))
+	delivery := receiveMethod(t, c, 2, 60, 60)
+	d := parse(delivery)
+	name, err := d.short()
+	if err != nil || name != "ctag" {
+		t.Fatalf("unexpected consumer tag %q: %v", name, err)
+	}
+	tag, err := d.uint64()
+	if err != nil || tag == 0 {
+		t.Fatal("missing delivery tag")
+	}
+	header, err := readFrame(c)
+	if err != nil || header.typ != frameHeader {
+		t.Fatal("missing content header")
+	}
+	body, err := readFrame(c)
+	if err != nil || body.typ != frameBody || string(body.body) != "work" {
+		t.Fatal("missing pushed body")
+	}
+	sendMethod(t, c, 2, 60, 80, append(u64(tag), 0))
 }
 
-func TestFanoutAndDirectExchangeRoute(t *testing.T){
- c,_:=harness(t)
- openChannel(t,c,1)
- declareQueue(t,c,1,"q.one")
- declareQueue(t,c,1,"q.two")
- x:=append(append(u16(0),short("events")...),short("fanout")...)
- x=append(x,0)
- x=append(x,tableEmpty()...)
- sendMethod(t,c,1,40,10,x)
- receiveMethod(t,c,1,40,11)
- for _,q:=range []string{"q.one","q.two"}{
-  bind:=append(append(append(u16(0),short(q)...),short("events")...),short("ignored")...)
-  bind=append(bind,0)
-  bind=append(bind,tableEmpty()...)
-  sendMethod(t,c,1,50,20,bind)
-  receiveMethod(t,c,1,50,21)
- }
- publishBody(t,c,1,"events","unrelated",[]byte("fan"))
- for _,q:=range []string{"q.one","q.two"}{
-  get:=append(append(u16(0),short(q)...),1)
-  sendMethod(t,c,1,60,70,get)
-  receiveMethod(t,c,1,60,71)
-  _,_=readFrame(c)
-  body,err:=readFrame(c)
-  if err!=nil||string(body.body)!="fan"{t.Fatalf("fanout missing on %s",q)}
- }
+func TestFanoutAndDirectExchangeRoute(t *testing.T) {
+	c, _ := harness(t)
+	openChannel(t, c, 1)
+	declareQueue(t, c, 1, "q.one")
+	declareQueue(t, c, 1, "q.two")
+	x := append(append(u16(0), short("events")...), short("fanout")...)
+	x = append(x, 0)
+	x = append(x, tableEmpty()...)
+	sendMethod(t, c, 1, 40, 10, x)
+	receiveMethod(t, c, 1, 40, 11)
+	for _, q := range []string{"q.one", "q.two"} {
+		bind := append(append(append(u16(0), short(q)...), short("events")...), short("ignored")...)
+		bind = append(bind, 0)
+		bind = append(bind, tableEmpty()...)
+		sendMethod(t, c, 1, 50, 20, bind)
+		receiveMethod(t, c, 1, 50, 21)
+	}
+	publishBody(t, c, 1, "events", "unrelated", []byte("fan"))
+	for _, q := range []string{"q.one", "q.two"} {
+		get := append(append(u16(0), short(q)...), 1)
+		sendMethod(t, c, 1, 60, 70, get)
+		receiveMethod(t, c, 1, 60, 71)
+		_, _ = readFrame(c)
+		body, err := readFrame(c)
+		if err != nil || string(body.body) != "fan" {
+			t.Fatalf("fanout missing on %s", q)
+		}
+	}
 }

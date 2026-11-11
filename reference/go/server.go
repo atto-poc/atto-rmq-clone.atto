@@ -52,11 +52,11 @@ type exchange struct {
 	bindings []binding
 }
 type broker struct {
-	mu        sync.Mutex
-	nextID    uint64
+	mu         sync.Mutex
+	nextID     uint64
 	totalBytes int
-	queues    map[string]*classicQueue
-	exchanges map[string]*exchange
+	queues     map[string]*classicQueue
+	exchanges  map[string]*exchange
 }
 type client struct {
 	b         *broker

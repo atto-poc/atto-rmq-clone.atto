@@ -1,0 +1,27 @@
+name: format-audit-source
+on:
+  push:
+    branches: [audit/rust-wire-fuzz-and-channel-hardening]
+permissions:
+  contents: write
+jobs:
+  go-and-rustfmt:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: true
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: reference/go/go.mod
+          cache: false
+      - name: Canonical Go and Rust formatting for audit branch
+        run: |
+          gofmt -w reference/go/*.go
+          cargo fmt --manifest-path tests/rust-wire/Cargo.toml --all
+          git add reference/go tests/rust-wire
+          if ! git diff --cached --quiet; then
+            git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'style: normalize frame limits and Rust wire tests'
+            git push origin HEAD:refs/heads/audit/rust-wire-fuzz-and-channel-hardening
+          fi

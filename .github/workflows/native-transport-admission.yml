@@ -1,0 +1,34 @@
+name: native-transport-host-and-source-shape
+on:
+  pull_request:
+    paths:
+      - 'host/rust-transport/**'
+      - 'src/actors/**'
+      - '.github/workflows/native-transport-admission.yml'
+  push:
+    branches:
+      - feat/atto-actor-transport-boundary
+      - main
+permissions:
+  contents: read
+jobs:
+  rust-tcp-host:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - name: Rust toolchain information
+        run: |
+          rustc --version
+          cargo --version
+      - name: Rust formatting gate
+        run: cargo fmt --manifest-path host/rust-transport/Cargo.toml --all --check
+      - name: Real socket transport and source-shape tests
+        run: cargo test --manifest-path host/rust-transport/Cargo.toml --offline --all-targets -- --nocapture
+      - name: Strict Rust lint
+        run: cargo clippy --manifest-path host/rust-transport/Cargo.toml --offline --all-targets -- -D warnings
+      - name: Native execution evidence classification
+        run: |
+          echo 'NOT_EXECUTED: Java/GraalVM Atto namespace actors'
+          echo 'NOT_EXECUTED: LLVM native Atto namespace actors'
+          echo 'NOT_IMPLEMENTED: Atto guest -> host TCP mailbox ABI'

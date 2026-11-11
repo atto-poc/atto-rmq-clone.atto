@@ -1,0 +1,39 @@
+// PROPOSED NAMESPACE ACTOR CONTRACT — NOT YET COMPILED BY THE JAVA/LLVM
+// BACKENDS. This source deliberately uses the agreed AttoLang actor grammar.
+// Do not treat text/source tests as native guest execution evidence.
+namespace rmq.transport;
+
+declare actor ConnectionActor implements Actor;
+
+// ConnectionActor owns the one TCP capability lease, not raw socket pointers.
+// Network I/O is performed by a bounded host capability and awaited off-carrier.
+// Its child ChannelActors are referenced using generation-fenced ActorRef ids.
+define state on actor ConnectionActor as {
+    let int connection_id : 0
+    let int generation : 0
+    let int channel_count : 0
+    let int in_flight_bytes : 0
+    let int frame_max : 131072
+    let bool closing : false
+}
+
+// Runtime ingress, private zero-argument void activation only.
+external mtd (ConnectionActor c) init(): void {
+    return;
+}
+
+// Runtime mailbox ingress; a direct invocation is a compile-time error.
+external mtd (ConnectionActor c) receive(ActorMail<ConnectionMail> mail): void {
+    // Check mailbox generation and byte credit before dispatch to ChannelActor.
+    // ConnectionMail is a sealed ADT; the guest receives copied immutable frame
+    // metadata, or explicitly loaned frozen payload handles, never the socket.
+    return;
+}
+
+// Only a critical method may modify actor state. No state loan crosses await.
+critical mtd (ConnectionActor c) set_closing(): void {
+    using state.write(critical |s| -> {
+        s.closing = true;
+    });
+    return;
+}

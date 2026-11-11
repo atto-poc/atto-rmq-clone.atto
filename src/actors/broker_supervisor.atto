@@ -1,0 +1,28 @@
+// PROPOSED NAMESPACE ACTOR CONTRACT. No compiled native admission yet.
+namespace rmq.transport;
+
+declare actor BrokerSupervisor implements Actor;
+
+define state on actor BrokerSupervisor as {
+    let int epoch : 1
+    let int admitted_connections : 0
+    let int active_queues : 0
+    let bool draining : false
+}
+
+external mtd (BrokerSupervisor s) init(): void {
+    return;
+}
+
+external mtd (BrokerSupervisor s) receive(ActorMail<BrokerControl> mail): void {
+    // A supervisor controls lifecycle and generations, not the child's
+    // queue/connection state. Termination drains loans before reclamation.
+    return;
+}
+
+critical mtd (BrokerSupervisor s) begin_drain(): void {
+    using state.write(critical |state| -> {
+        state.draining = true;
+    });
+    return;
+}

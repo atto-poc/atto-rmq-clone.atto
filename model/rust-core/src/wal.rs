@@ -162,6 +162,7 @@ impl WalOracle {
             .read(true)
             .write(true)
             .create(true)
+            .truncate(false)
             .open(&lock_path)?;
         lease.try_lock()?;
         let wal_path = dir.join(WAL_FILE);

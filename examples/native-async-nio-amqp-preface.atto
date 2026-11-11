@@ -26,7 +26,7 @@ pub async routine main(): void {
       val fragment = await socket.read_bytes_async(8 - header.size);
       if fragment.size == 0; do
         // EOF before the full preface: stop the actor and retire the socket.
-        worker.send(fragment);
+        worker.send(header);
         val eof_ack = (await worker.outputs.next()).value.unwrap();
         await socket.close_async();
         await listener.close_async();

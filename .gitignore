@@ -1,0 +1,11 @@
+# Local secrets, caches, build outputs and runtime journals
+.env
+*.pem
+*.key
+data/
+target/
+bin/
+*.log
+coverage/
+*.test
+.DS_Store

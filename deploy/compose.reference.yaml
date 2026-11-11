@@ -1,0 +1,19 @@
+# Loopback-only proof-of-protocol; NOT a production deployment.
+services:
+  amqp-reference:
+    build:
+      context: ../reference/go
+      dockerfile: Dockerfile
+    ports:
+      - "127.0.0.1:5672:5672"
+    environment:
+      RMQ_USER: guest
+      RMQ_PASS: guest
+    command: ["/atto-rmq-reference", "-listen", "127.0.0.1:5672"]
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    pids_limit: 128
+    mem_limit: 256m

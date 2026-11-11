@@ -1,0 +1,28 @@
+name: AMQP handshake fail-closed Rust specification
+on:
+  push:
+    branches: [feat/amqp-connection-state-machine-20261111]
+  pull_request:
+    paths:
+      - 'protocol/rust-handshake/**'
+      - '.github/workflows/amqp-handshake-oracle.yml'
+permissions:
+  contents: read
+jobs:
+  rust-handshake:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Rust fmt
+        run: cargo fmt --manifest-path protocol/rust-handshake/Cargo.toml --all --check
+      - name: Executed fail-closed protocol regressions
+        run: cargo test --offline --manifest-path protocol/rust-handshake/Cargo.toml --all-targets -- --nocapture
+      - name: Strict Clippy
+        run: cargo clippy --offline --manifest-path protocol/rust-handshake/Cargo.toml --all-targets -- -D warnings
+      - name: Evidence boundary
+        run: |
+          echo RUST_AMQP_HANDSHAKE_ORACLE=EXECUTED
+          echo NATIVE_ATTO_HANDSHAKE=NOT_EXECUTED

@@ -1,0 +1,12 @@
+[package]
+name = "atto-rmq-wire-tests"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lib]
+path = "src/lib.rs"
+
+[[test]]
+name = "wire_tcp"
+path = "tests/wire_tcp.rs"

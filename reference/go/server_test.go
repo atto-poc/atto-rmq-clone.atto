@@ -182,6 +182,10 @@ func TestQueueBudgetAccounting(t *testing.T) {
 	openChannel(t, c, 1)
 	declareQueue(t, c, 1, "budget")
 	publishBody(t, c, 1, "", "budget", []byte("test"))
+	// QoS response establishes a protocol-order barrier for the asynchronous publish.
+	qos := append(append(u32(0), u16(0)...), 0)
+	sendMethod(t, c, 1, 60, 10, qos)
+	receiveMethod(t, c, 1, 60, 11)
 	b.mu.Lock()
 	if b.totalBytes != 4 || b.queues["budget"].bytes != 4 || b.queues["budget"].count != 1 {
 		t.Fatalf("bad enqueue accounting: global=%d queue=%+v", b.totalBytes, b.queues["budget"])

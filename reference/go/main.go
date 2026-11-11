@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"log"
 	"net"
-	"strings"
 )
 
 func main() {
@@ -17,8 +16,11 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	if host != "127.0.0.1" && host != "::1" && !strings.EqualFold(host, "localhost") {
-		log.Fatal("refusing public bind: reference server has no TLS, storage, or production authz")
+	// A hostname may be resolved through a modified hosts file or DNS.
+	// This insecure reference process must bind only a literal loopback IP.
+	ip := net.ParseIP(host)
+	if ip == nil || !ip.IsLoopback() {
+		log.Fatal("refusing non-literal-loopback bind: reference server has no TLS, storage, or production authz")
 	}
 	listener, err := net.Listen("tcp", *addr)
 	if err != nil {

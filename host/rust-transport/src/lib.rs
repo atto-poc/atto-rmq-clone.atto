@@ -11,6 +11,20 @@ use std::time::{Duration, Instant};
 
 pub const AMQP_FRAME_END: u8 = 0xCE;
 
+// Only validate the framing envelope here. Decoding method classes, body
+// continuity and connection/channel lifecycle belongs to Atto actor code.
+fn valid_frame_shape(kind: u8, channel: u16, size: usize, frame_max: usize) -> bool {
+    if size > frame_max.saturating_sub(8) {
+        return false;
+    }
+    match kind {
+        1 => true, // connection methods use channel 0; other methods do not.
+        2 | 3 => channel != 0, // content headers and bodies are channel-bound.
+        8 => channel == 0 && size == 0,
+        _ => false,
+    }
+}
+
 #[derive(Debug, Clone, Copy)]
 pub struct Limits {
     pub frame_max: usize,
@@ -106,11 +120,20 @@ impl Listener {
                         .map_err(|_| {
                             io::Error::new(io::ErrorKind::WouldBlock, "connection admission full")
                         })?;
-                    let id = self.issued.fetch_add(1, Ordering::AcqRel) + 1;
-                    if id == 0 {
-                        self.active.fetch_sub(1, Ordering::AcqRel);
-                        return Err(io::Error::other("connection identity overflow"));
-                    }
+                    // Saturate identity issuance permanently. A wrapped
+                    // connection ID could let stale actor mail impersonate a
+                    // new connection inside the same supervisor generation.
+                    let id = match self.issued.fetch_update(
+                        Ordering::AcqRel,
+                        Ordering::Acquire,
+                        |current| current.checked_add(1),
+                    ) {
+                        Ok(previous) => previous + 1,
+                        Err(_) => {
+                            self.active.fetch_sub(1, Ordering::AcqRel);
+                            return Err(io::Error::other("connection identity exhausted"));
+                        }
+                    };
                     if let Err(e) = stream
                         .set_read_timeout(Some(self.limits.io_timeout))
                         .and_then(|()| stream.set_write_timeout(Some(self.limits.io_timeout)))
@@ -153,10 +176,7 @@ impl Connection {
         let kind = header[0];
         let channel = u16::from_be_bytes([header[1], header[2]]);
         let size = u32::from_be_bytes(header[3..7].try_into().expect("header bound")) as usize;
-        if !matches!(kind, 1 | 2 | 3 | 8)
-            || size > self.limits.frame_max - 8
-            || (kind == 8 && (channel != 0 || size != 0))
-        {
+        if !valid_frame_shape(kind, channel, size, self.limits.frame_max) {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidData,
                 "invalid AMQP frame header",
@@ -179,10 +199,7 @@ impl Connection {
     pub fn send_frames(&mut self, frames: &[Frame]) -> io::Result<()> {
         // Reject malformed sequences before writing *any* bytes.
         for f in frames {
-            if !matches!(f.kind, 1 | 2 | 3 | 8)
-                || f.payload.len() > self.limits.frame_max - 8
-                || (f.kind == 8 && (f.channel != 0 || !f.payload.is_empty()))
-            {
+            if !valid_frame_shape(f.kind, f.channel, f.payload.len(), self.limits.frame_max) {
                 return Err(io::Error::new(
                     io::ErrorKind::InvalidInput,
                     "outgoing AMQP frame rejected",
@@ -223,5 +240,31 @@ impl Drop for Connection {
     fn drop(&mut self) {
         // Socket closes as an ordinary owned field. Accounting is exactly once.
         self.active.fetch_sub(1, Ordering::AcqRel);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn exhausted_session_counter_never_wraps_or_leaks_admission_credit() {
+        let listener = Listener::bind_loopback(
+            "127.0.0.1:0".parse().unwrap(),
+            Limits::default(),
+            17,
+        )
+        .unwrap();
+        listener.issued.store(u64::MAX, Ordering::Release);
+        for _ in 0..2 {
+            let _peer = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+            let err = match listener.accept_until(Instant::now() + Duration::from_secs(1)) {
+                Err(e) => e,
+                Ok(_) => panic!("exhausted identity must fail closed"),
+            };
+            assert_eq!(err.kind(), io::ErrorKind::Other);
+            assert_eq!(listener.issued.load(Ordering::Acquire), u64::MAX);
+            assert_eq!(listener.active_count(), 0);
+        }
     }
 }

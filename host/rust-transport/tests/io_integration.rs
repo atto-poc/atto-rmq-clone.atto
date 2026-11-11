@@ -200,15 +200,24 @@ fn outbound_content_on_connection_channel_is_rejected_before_any_write() {
     for kind in [2u8, 3u8] {
         let listener = listener(1);
         let mut peer = connect(&listener);
-        peer.set_read_timeout(Some(Duration::from_millis(150))).unwrap();
+        peer.set_read_timeout(Some(Duration::from_millis(150)))
+            .unwrap();
         let mut session = listener
             .accept_until(Instant::now() + Duration::from_secs(1))
             .unwrap()
             .unwrap();
         let err = session
             .send_frames(&[
-                Frame { kind: 1, channel: 0, payload: vec![0, 10, 0, 10] },
-                Frame { kind, channel: 0, payload: vec![0; 14] },
+                Frame {
+                    kind: 1,
+                    channel: 0,
+                    payload: vec![0, 10, 0, 10],
+                },
+                Frame {
+                    kind,
+                    channel: 0,
+                    payload: vec![0; 14],
+                },
             ])
             .unwrap_err();
         assert_eq!(err.kind(), std::io::ErrorKind::InvalidInput);

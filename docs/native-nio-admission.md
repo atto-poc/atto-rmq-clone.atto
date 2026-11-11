@@ -1,5 +1,12 @@
 # Atto native NIO guest acceptance smoke — separately gated
 
+> **Revision after namespace-header merge:** The historical compiler-backed
+> receipts below attest the old source blob `c68b33eb...`, **not** the current
+> `examples/native-async-nio-amqp-preface.atto` source, which now begins with
+> `use namespace examples;`. Fresh exact-blob compilation remains required.
+> The full native AMQP round-trip admission contract is in
+> [native-amqp-roundtrip-gate.md](native-amqp-roundtrip-gate.md).
+
 This repository now has a **one-connection binary echo fixture** in `examples/native-async-nio-actor-echo.atto` and a Rust client integration test in `tests/rust-wire/tests/native_atto_guest.rs`. It was transcribed from the compiler's real guest test shape in [Java PR #2894](https://github.com/ores-truffle-oreslang/oreslang-source.java/pull/2894), which uses `network.listen_async`, `listener.accept_async`, `socket.read_bytes_async` and `socket.write_bytes_async` on NIO2 Futures.
 
 **This is an opt-in smoke, not default CI success.** The Java PR #2894 describes **3/3 real compiled guest tests passing** on a separate private carrier, but this repository's exact fixture has **NOT_EXECUTED** until its own Rust client runs against a pinned genuine compiler/runner. Do not claim production broker completion based on upstream tests.

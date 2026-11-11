@@ -3,9 +3,7 @@ package main
 import (
  "bytes"
  "crypto/subtle"
- "encoding/binary"
  "errors"
- "fmt"
  "io"
  "net"
  "os"
@@ -237,9 +235,9 @@ func (c *client) command(ch,class,op uint16,p []byte)error{
  case class==60 && op==30:return c.cancel(ch,p)
  case class==60 && op==40:return c.publish(ch,p)
  case class==60 && op==70:return c.get(ch,p)
- case class==60 && op==80:return c.ack(ch,p,false)
- case class==60 && op==90:return c.ack(ch,p,true)
- case class==60 && op==120:return c.ack(ch,p,true)
+ case class==60 && op==80:return c.ack(ch,p,0)
+ case class==60 && op==90:return c.ack(ch,p,1)
+ case class==60 && op==120:return c.ack(ch,p,2)
  case class==85 && op==10:return c.confirm(ch,p)
  default:return c.channelError(ch,540,class,op,"method not implemented")
  }
@@ -503,13 +501,11 @@ func (c *client) get(ch uint16,p []byte)error{
  args=append(args,u32(count)...)
  return c.sendContent(ch,71,args,m)
 }
-func (c *client) ack(ch uint16,p []byte,reject bool)error{
+func (c *client) ack(ch uint16,p []byte,mode int)error{
  d:=parse(p);tag,err:=d.uint64();if err!=nil{return err}
  bits,err:=d.byte();if err!=nil||d.remaining()!=0{return errors.New("bad ack/nack")}
- multiple:=bits&1!=0 && !reject // basic.nack uses multi bit
- if reject && len(p)==9 {multiple=false}
- requeue:=reject&&bits&2!=0
- if reject&&len(p)==9 {requeue=bits&1!=0}
+ multiple:=mode!=1 && bits&1!=0
+ requeue:=(mode==1&&bits&1!=0)||(mode==2&&bits&2!=0)
  c.b.mu.Lock()
  st:=c.channels[ch]
  tags:=make([]uint64,0)

@@ -99,7 +99,7 @@ fn handshake(socket: &mut TcpStream) {
 
     let mut start_ok = empty_table().to_vec();
     start_ok.extend(short("PLAIN"));
-    start_ok.extend(long(b"\\0guest\\0guest"));
+    start_ok.extend(long(b"\0guest\0guest"));
     start_ok.extend(short("en_US"));
     send_method(socket, 0, 10, 11, &start_ok);
     let tune = expect_method(socket, 0, 10, 30);

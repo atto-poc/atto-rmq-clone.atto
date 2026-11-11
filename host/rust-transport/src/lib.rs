@@ -100,7 +100,7 @@ impl Listener {
                 Ok((stream, _)) => {
                     // The accepted socket is immediately dropped if quota is exhausted.
                     self.active
-                        .fetch_update(Ordering::AcqRel, Ordering::Acquire, |n| {
+                        .try_update(Ordering::AcqRel, Ordering::Acquire, |n| {
                             (n < self.limits.max_connections).then_some(n + 1)
                         })
                         .map_err(|_| {

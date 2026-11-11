@@ -3,18 +3,18 @@
 // Do not treat text/source tests as native guest execution evidence.
 namespace rmq_transport;
 
-declare actor ConnectionActor implements Actor;
+declare actor ConnectionActor;
 
 // ConnectionActor owns the one TCP capability lease, not raw socket pointers.
 // Network I/O is performed by a bounded host capability and awaited off-carrier.
 // Its child ChannelActors are referenced using generation-fenced ActorRef ids.
 define state on actor ConnectionActor as {
-    let int connection_id : 0
-    let int generation : 0
-    let int channel_count : 0
-    let int in_flight_bytes : 0
-    let int frame_max : 131072
-    let bool closing : false
+    let int connection_id : 0;
+    let int generation : 0;
+    let int channel_count : 0;
+    let int in_flight_bytes : 0;
+    let int frame_max : 131072;
+    let bool closing : false;
 }
 
 // Runtime ingress, private zero-argument void activation only.

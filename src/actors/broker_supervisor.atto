@@ -1,13 +1,13 @@
 // PROPOSED NAMESPACE ACTOR CONTRACT. No compiled native admission yet.
 namespace rmq_transport;
 
-declare actor BrokerSupervisor implements Actor;
+declare actor BrokerSupervisor;
 
 define state on actor BrokerSupervisor as {
-    let int epoch : 1
-    let int admitted_connections : 0
-    let int active_queues : 0
-    let bool draining : false
+    let int epoch : 1;
+    let int admitted_connections : 0;
+    let int active_queues : 0;
+    let bool draining : false;
 }
 
 external mtd (BrokerSupervisor s) init(): void {

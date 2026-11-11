@@ -12,7 +12,7 @@ fn actor_sources_follow_namespace_declaration_and_ingress_rules() {
     ] {
         assert!(source.starts_with("//"));
         assert!(source.contains("namespace rmq_transport;"));
-        assert!(source.contains(&format!("declare actor {name} implements Actor;")));
+        assert!(source.contains(&format!("declare actor {name};")));
         assert!(source.contains(&format!("define state on actor {name} as")));
         assert!(source.contains(&format!("external mtd ({name} ")));
         assert!(source.contains("init(): void"));

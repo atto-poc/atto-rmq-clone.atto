@@ -965,7 +965,11 @@ func (c *client) ack(ch uint16, p []byte, mode int) error {
 	}
 	if (mode != 2 && bits&^byte(1) != 0) || (mode == 2 && bits&^byte(3) != 0) {
 		var op uint16 = 80
-		if mode == 1 { op = 90 } else if mode == 2 { op = 120 }
+		if mode == 1 {
+			op = 90
+		} else if mode == 2 {
+			op = 120
+		}
 		return c.channelError(ch, 540, 60, op, "reserved acknowledgement flags")
 	}
 	multiple := mode != 1 && bits&1 != 0
@@ -981,7 +985,11 @@ func (c *client) ack(ch uint16, p []byte, mode int) error {
 	if len(tags) == 0 {
 		c.b.mu.Unlock()
 		var op uint16 = 80
-		if mode == 1 { op = 90 } else if mode == 2 { op = 120 }
+		if mode == 1 {
+			op = 90
+		} else if mode == 2 {
+			op = 120
+		}
 		return c.channelError(ch, 406, 60, op, "unknown delivery tag")
 	}
 	sort.Slice(tags, func(i, j int) bool { return tags[i] > tags[j] })
@@ -1032,26 +1040,38 @@ func (c *client) confirm(ch uint16, p []byte) error {
 // flags and lengths. Tables are length-delimited and opaque in this reference;
 // this check does not claim full RabbitMQ field-table type parity.
 func validateBasicProperties(props []byte) error {
- d := parse(props)
- flags, err := d.uint16()
- if err != nil { return err }
- if flags&3 != 0 { return errors.New("reserved or continuation property flags") }
- for bit := 15; bit >= 2; bit-- {
-  if flags&(uint16(1)<<uint(bit)) == 0 { continue }
-  switch bit {
-  case 15,14,10,9,8,7,5,4,3,2:
-   _,err=d.short()
-  case 13:
-   _,err=d.table()
-  case 12,11:
-   var field byte
-   field,err=d.byte()
-   if err==nil && bit==12 && field!=1 && field!=2 {err=errors.New("invalid delivery-mode")}
-  case 6:
-   _,err=d.uint64()
-  }
-  if err != nil { return err }
- }
- if d.remaining()!=0 {return errors.New("trailing BASIC properties")}
- return nil
+	d := parse(props)
+	flags, err := d.uint16()
+	if err != nil {
+		return err
+	}
+	if flags&3 != 0 {
+		return errors.New("reserved or continuation property flags")
+	}
+	for bit := 15; bit >= 2; bit-- {
+		if flags&(uint16(1)<<uint(bit)) == 0 {
+			continue
+		}
+		switch bit {
+		case 15, 14, 10, 9, 8, 7, 5, 4, 3, 2:
+			_, err = d.short()
+		case 13:
+			_, err = d.table()
+		case 12, 11:
+			var field byte
+			field, err = d.byte()
+			if err == nil && bit == 12 && field != 1 && field != 2 {
+				err = errors.New("invalid delivery-mode")
+			}
+		case 6:
+			_, err = d.uint64()
+		}
+		if err != nil {
+			return err
+		}
+	}
+	if d.remaining() != 0 {
+		return errors.New("trailing BASIC properties")
+	}
+	return nil
 }

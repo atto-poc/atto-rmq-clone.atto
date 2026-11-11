@@ -27,7 +27,9 @@ impl Server {
             .expect("spawn AMQP reference");
         let mut line = String::new();
         let mut reader = BufReader::new(child.stdout.take().unwrap());
-        reader.read_line(&mut line).expect("read listener readiness");
+        reader
+            .read_line(&mut line)
+            .expect("read listener readiness");
         let address = line
             .trim()
             .strip_prefix("AMQP_LISTEN=")
@@ -51,8 +53,12 @@ struct Client {
 impl Client {
     fn raw(address: &str) -> Self {
         let stream = TcpStream::connect(address).expect("connect");
-        stream.set_read_timeout(Some(Duration::from_secs(4))).unwrap();
-        stream.set_write_timeout(Some(Duration::from_secs(4))).unwrap();
+        stream
+            .set_read_timeout(Some(Duration::from_secs(4)))
+            .unwrap();
+        stream
+            .set_write_timeout(Some(Duration::from_secs(4)))
+            .unwrap();
         stream.set_nodelay(true).unwrap();
         Self { stream }
     }
@@ -82,7 +88,11 @@ impl Client {
     fn send_frame(&mut self, kind: u8, channel: u16, payload: &[u8]) {
         write_frame(
             &mut self.stream,
-            &Frame { kind, channel, payload: payload.to_vec() },
+            &Frame {
+                kind,
+                channel,
+                payload: payload.to_vec(),
+            },
         )
         .unwrap();
     }
@@ -108,12 +118,13 @@ impl Client {
         let mut byte = [0u8; 1];
         match self.stream.read(&mut byte) {
             Ok(0) => {}
-            Err(e) if matches!(
-                e.kind(),
-                std::io::ErrorKind::ConnectionReset
-                    | std::io::ErrorKind::BrokenPipe
-                    | std::io::ErrorKind::UnexpectedEof
-            ) => {}
+            Err(e)
+                if matches!(
+                    e.kind(),
+                    std::io::ErrorKind::ConnectionReset
+                        | std::io::ErrorKind::BrokenPipe
+                        | std::io::ErrorKind::UnexpectedEof
+                ) => {}
             other => panic!("expected fail-closed TCP disconnect, got {other:?}"),
         }
     }
@@ -285,9 +296,9 @@ fn valid_basic_properties_roundtrip_and_invalid_continuation_rejected() {
 fn random_malformed_tcp_frames_close_instead_of_crashing_broker() {
     let server = Server::launch();
     let variants: Vec<Vec<u8>> = vec![
-        vec![99, 0, 1, 0, 0, 0, 0, 0xCE],   // unsupported frame type
-        vec![8, 0, 1, 0, 0, 0, 0, 0xCE],    // heartbeat on nonzero channel
-        vec![3, 0, 1, 0, 2, 0, 0],         // size > negotiated frame limit
+        vec![99, 0, 1, 0, 0, 0, 0, 0xCE],           // unsupported frame type
+        vec![8, 0, 1, 0, 0, 0, 0, 0xCE],            // heartbeat on nonzero channel
+        vec![3, 0, 1, 0, 2, 0, 0],                  // size > negotiated frame limit
         vec![1, 0, 1, 0, 0, 0, 4, 0, 20, 0, 10, 0], // corrupt frame end
     ];
     for (index, payload) in variants.iter().enumerate() {
@@ -337,7 +348,10 @@ fn external_bind_is_denied_for_reference_without_tls_or_authorization() {
         .args(["-listen", "0.0.0.0:0"])
         .output()
         .expect("run bind guard");
-    assert!(!result.status.success(), "reference must never bind publicly");
+    assert!(
+        !result.status.success(),
+        "reference must never bind publicly"
+    );
 }
 
 #[test]

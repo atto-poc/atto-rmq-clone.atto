@@ -4,6 +4,7 @@ package main
 
 import (
 	"flag"
+	"fmt"
 	"log"
 	"net"
 	"strings"
@@ -24,6 +25,8 @@ func main() {
 		log.Fatal(err)
 	}
 	defer listener.Close()
+	// Machine-readable, single-line readiness signal for the independent Rust TCP suite.
+	fmt.Printf("AMQP_LISTEN=%s\n", listener.Addr().String())
 	log.Printf("AttoRMQ reference listening on %s (NON-PRODUCTION, volatile classic queues only)", listener.Addr())
 	b := newBroker()
 	limit := make(chan struct{}, 128)

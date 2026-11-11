@@ -1,0 +1,32 @@
+name: classic-queue-rust-oracle
+on:
+  pull_request:
+    paths:
+      - 'model/rust-core/**'
+      - 'src/actors/exchange.atto'
+      - 'src/actors/classic_queue.atto'
+      - 'src/queues/**'
+      - '.github/workflows/classic-queue-oracle.yml'
+  push:
+    branches:
+      - feat/atto-exchange-classic-queue-model
+      - main
+permissions:
+  contents: read
+jobs:
+  deterministic-queue-model:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - name: Rust formatting
+        run: cargo fmt --manifest-path model/rust-core/Cargo.toml --all --check
+      - name: FIFO / ACK / NACK / prefetch / routing model and source-shape
+        run: cargo test --manifest-path model/rust-core/Cargo.toml --offline --all-targets -- --nocapture
+      - name: Strict Rust Clippy
+        run: cargo clippy --manifest-path model/rust-core/Cargo.toml --offline --all-targets -- -D warnings
+      - name: Evidence boundary
+        run: |
+          echo 'EXECUTED: Rust deterministic model only'
+          echo 'NOT_EXECUTED: Atto Java/LLVM guest queue and exchange actors'
+          echo 'NOT_IMPLEMENTED: AMQP native guest IO, durable queue WAL, and Raft'

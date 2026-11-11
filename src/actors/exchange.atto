@@ -1,0 +1,29 @@
+// Atto actor source CONTRACT — pending Java/LLVM native compilation.
+namespace rmq_routing;
+
+declare actor ExchangeActor;
+
+define state on actor ExchangeActor as {
+    let int routing_generation : 1;
+    let int binding_count : 0;
+    let bool deleting : false;
+}
+
+// Exchange bindings belong to this actor and are published as read-only
+// versioned snapshots. Routing must deduplicate queue destinations per publish.
+external mtd (ExchangeActor e) init(): void {
+    return;
+}
+
+external mtd (ExchangeActor e) receive(ActorMail<ExchangeCommand> mail): void {
+    // Handle Bind/Unbind/Delete/Route only through mailbox ingress.
+    // Default exchange performs implicit routing to existing named queues.
+    return;
+}
+
+critical mtd (ExchangeActor e) bump_routing_generation(): void {
+    using state.write(critical |s| -> {
+        s.routing_generation = s.routing_generation + 1;
+    });
+    return;
+}

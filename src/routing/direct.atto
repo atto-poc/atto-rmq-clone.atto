@@ -1,3 +1,5 @@
+use namespace routing;
+
 // Default/direct exchange predicates; byte/string encoding rules need native tests.
 define module rmq_direct
   pub fnc matches(String binding_key, String routing_key): bool {

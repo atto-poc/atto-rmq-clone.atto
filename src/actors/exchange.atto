@@ -1,5 +1,7 @@
+use namespace rmq_routing;
+
 // Atto actor source CONTRACT — pending Java/LLVM native compilation.
-namespace rmq_routing;
+
 
 declare actor ExchangeActor;
 

@@ -37,7 +37,9 @@ fn crc32(bytes: &[u8]) -> u32 {
 fn regular_or_absent(path: &Path) -> io::Result<bool> {
     match fs::symlink_metadata(path) {
         Ok(meta) if meta.file_type().is_file() => Ok(true),
-        Ok(_) => Err(invalid("journal entry must be a regular file, never a symlink")),
+        Ok(_) => Err(invalid(
+            "journal entry must be a regular file, never a symlink",
+        )),
         Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(false),
         Err(e) => Err(e),
     }
@@ -169,18 +171,27 @@ impl WalOracle {
         let meta_exists = regular_or_absent(&meta_path)?;
         regular_or_absent(&temp_path)?;
         if wal_exists != meta_exists {
-            return Err(invalid("partially initialized journal; manual recovery required"));
+            return Err(invalid(
+                "partially initialized journal; manual recovery required",
+            ));
         }
 
         let mut wal = if wal_exists {
             OpenOptions::new().read(true).write(true).open(&wal_path)?
         } else {
-            OpenOptions::new().read(true).write(true).create_new(true).open(&wal_path)?
+            OpenOptions::new()
+                .read(true)
+                .write(true)
+                .create_new(true)
+                .open(&wal_path)?
         };
         if !wal_exists {
             wal.write_all(WAL_MAGIC)?;
             wal.sync_all()?;
-            let mut initial = OpenOptions::new().write(true).create_new(true).open(&meta_path)?;
+            let mut initial = OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(&meta_path)?;
             initial.write_all(&manifest_bytes(HEADER_BYTES))?;
             initial.sync_all()?;
             sync_directory(dir)?;
@@ -223,7 +234,10 @@ impl WalOracle {
             return Err(io::Error::other("WAL writer poisoned; reopen and recover"));
         }
         if payload.len() > MAX_RECORD_BYTES {
-            return Err(io::Error::new(io::ErrorKind::InvalidInput, "WAL record too large"));
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "WAL record too large",
+            ));
         }
         let end = self
             .committed
@@ -231,7 +245,10 @@ impl WalOracle {
             .and_then(|n| n.checked_add(payload.len() as u64))
             .ok_or_else(|| invalid("WAL offset overflow"))?;
         if end > MAX_LOG_BYTES {
-            return Err(io::Error::new(io::ErrorKind::OutOfMemory, "WAL capacity exhausted"));
+            return Err(io::Error::new(
+                io::ErrorKind::OutOfMemory,
+                "WAL capacity exhausted",
+            ));
         }
 
         self.poisoned = true;
@@ -246,7 +263,10 @@ impl WalOracle {
         self.wal.sync_all()?;
 
         let temp = self.dir.join("classic.meta.tmp");
-        let mut manifest = OpenOptions::new().write(true).create_new(true).open(&temp)?;
+        let mut manifest = OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&temp)?;
         manifest.write_all(&manifest_bytes(end))?;
         manifest.sync_all()?;
         drop(manifest);

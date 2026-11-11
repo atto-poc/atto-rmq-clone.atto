@@ -1,5 +1,5 @@
 // PROPOSED NAMESPACE ACTOR CONTRACT. No compiled native admission yet.
-namespace rmq.transport;
+namespace rmq_transport;
 
 declare actor BrokerSupervisor implements Actor;
 

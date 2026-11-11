@@ -1,5 +1,5 @@
 // PROPOSED NAMESPACE ACTOR CONTRACT, not a passing native compile fixture.
-namespace rmq.transport;
+namespace rmq_transport;
 
 declare actor ChannelActor implements Actor;
 

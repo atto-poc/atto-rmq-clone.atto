@@ -1,5 +1,7 @@
+use namespace rmq_queues;
+
 // Atto actor source CONTRACT — pending Java/LLVM native compilation.
-namespace rmq_queues;
+
 
 declare actor ClassicQueueActor;
 

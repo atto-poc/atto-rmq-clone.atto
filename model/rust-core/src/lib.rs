@@ -1,5 +1,5 @@
 //! Independent deterministic RabbitMQ **classic queue** model.
- //! Test oracle only: no TCP listener, persistence, Raft or native AttoLang execution.
+//! Test oracle only: no TCP listener, persistence, Raft or native AttoLang execution.
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 pub const MAX_MESSAGE_BYTES: usize = 4 * 1024 * 1024;
@@ -29,8 +29,11 @@ pub struct Channel {
 }
 impl Channel {
     pub fn validate(self) -> Result<(), QueueError> {
-        if self.connection_epoch == 0 || self.connection == 0 || self.number == 0
-            || self.number > 32 || self.incarnation == 0
+        if self.connection_epoch == 0
+            || self.connection == 0
+            || self.number == 0
+            || self.number > 32
+            || self.incarnation == 0
         {
             Err(QueueError::InvalidChannel)
         } else {
@@ -64,7 +67,9 @@ pub struct ClassicQueue {
 }
 impl ClassicQueue {
     pub fn new(max_messages: usize, max_bytes: usize) -> Result<Self, QueueError> {
-        if max_messages == 0 || max_messages > MAX_QUEUE_MESSAGES || max_bytes == 0
+        if max_messages == 0
+            || max_messages > MAX_QUEUE_MESSAGES
+            || max_bytes == 0
             || max_bytes > MAX_QUEUE_BYTES
         {
             return Err(QueueError::QuotaExceeded);
@@ -80,39 +85,66 @@ impl ClassicQueue {
             max_bytes,
         })
     }
-    pub fn ready(&self) -> usize { self.ready.len() }
-    pub fn unsettled(&self) -> usize { self.unacked.len() }
-    pub fn total_messages(&self) -> usize { self.ready() + self.unsettled() }
-    pub fn charged_bytes(&self) -> usize { self.bytes }
+    pub fn ready(&self) -> usize {
+        self.ready.len()
+    }
+    pub fn unsettled(&self) -> usize {
+        self.unacked.len()
+    }
+    pub fn total_messages(&self) -> usize {
+        self.ready() + self.unsettled()
+    }
+    pub fn charged_bytes(&self) -> usize {
+        self.bytes
+    }
     pub fn outstanding_for(&self, channel: Channel) -> usize {
-        self.unacked.keys().filter(|(owner, _)| *owner == channel).count()
+        self.unacked
+            .keys()
+            .filter(|(owner, _)| *owner == channel)
+            .count()
     }
     pub fn publish(&mut self, payload: Vec<u8>) -> Result<u64, QueueError> {
-        if payload.len() > MAX_MESSAGE_BYTES || self.total_messages() >= self.max_messages
+        if payload.len() > MAX_MESSAGE_BYTES
+            || self.total_messages() >= self.max_messages
             || payload.len() > self.max_bytes.saturating_sub(self.bytes)
         {
             return Err(QueueError::QuotaExceeded);
         }
-        let id = self.last_message_id.checked_add(1).ok_or(QueueError::Overflow)?;
+        let id = self
+            .last_message_id
+            .checked_add(1)
+            .ok_or(QueueError::Overflow)?;
         self.last_message_id = id;
         self.bytes += payload.len();
-        self.ready.push_back(Message { id, payload, redelivered: false });
+        self.ready.push_back(Message {
+            id,
+            payload,
+            redelivered: false,
+        });
         Ok(id)
     }
-    pub fn reserve(&mut self, channel: Channel, prefetch: usize, auto_ack: bool)
-        -> Result<Option<Delivery>, QueueError>
-    {
+    pub fn reserve(
+        &mut self,
+        channel: Channel,
+        prefetch: usize,
+        auto_ack: bool,
+    ) -> Result<Option<Delivery>, QueueError> {
         channel.validate()?;
         if self.closed_channels.contains(&channel) {
             return Err(QueueError::ClosedChannel);
         }
-        if self.ready.is_empty() || (!auto_ack && prefetch != 0
-            && self.outstanding_for(channel) >= prefetch)
+        if self.ready.is_empty()
+            || (!auto_ack && prefetch != 0 && self.outstanding_for(channel) >= prefetch)
         {
             return Ok(None);
         }
-        let next = self.next_tag.get(&channel).copied().unwrap_or(0)
-            .checked_add(1).ok_or(QueueError::Overflow)?;
+        let next = self
+            .next_tag
+            .get(&channel)
+            .copied()
+            .unwrap_or(0)
+            .checked_add(1)
+            .ok_or(QueueError::Overflow)?;
         let message = self.ready.pop_front().expect("checked nonempty");
         self.next_tag.insert(channel, next);
         if auto_ack {
@@ -122,11 +154,19 @@ impl ClassicQueue {
             // snapshot: changing client memory never mutates the owner state.
             self.unacked.insert((channel, next), message.clone());
         }
-        Ok(Some(Delivery { channel, tag: next, message }))
+        Ok(Some(Delivery {
+            channel,
+            tag: next,
+            message,
+        }))
     }
-    pub fn settle(&mut self, channel: Channel, tag: u64, multiple: bool, decision: Settlement)
-        -> Result<usize, QueueError>
-    {
+    pub fn settle(
+        &mut self,
+        channel: Channel,
+        tag: u64,
+        multiple: bool,
+        decision: Settlement,
+    ) -> Result<usize, QueueError> {
         channel.validate()?;
         if self.closed_channels.contains(&channel) {
             return Err(QueueError::ClosedChannel);
@@ -134,10 +174,19 @@ impl ClassicQueue {
         if tag == 0 && !multiple {
             return Err(QueueError::UnknownDelivery);
         }
-        let tags: Vec<u64> = self.unacked.keys().filter_map(|(owner, current)| {
-            (*owner == channel && (if multiple {tag == 0 || *current <= tag}
-                    else {*current == tag})).then_some(*current)
-        }).collect();
+        let tags: Vec<u64> = self
+            .unacked
+            .keys()
+            .filter_map(|(owner, current)| {
+                (*owner == channel
+                    && (if multiple {
+                        tag == 0 || *current <= tag
+                    } else {
+                        *current == tag
+                    }))
+                .then_some(*current)
+            })
+            .collect();
         if tags.is_empty() {
             return Err(QueueError::UnknownDelivery);
         }
@@ -166,9 +215,11 @@ impl ClassicQueue {
         if !self.closed_channels.insert(channel) {
             return Ok(0);
         }
-        let keys: Vec<u64> = self.unacked.keys().filter_map(|(owner, tag)| {
-            (*owner == channel).then_some(*tag)
-        }).collect();
+        let keys: Vec<u64> = self
+            .unacked
+            .keys()
+            .filter_map(|(owner, tag)| (*owner == channel).then_some(*tag))
+            .collect();
         let mut messages = Vec::new();
         for key in keys {
             let mut m = self.unacked.remove(&(channel, key)).expect("selected key");
@@ -177,7 +228,9 @@ impl ClassicQueue {
         }
         messages.sort_by_key(|m| m.id);
         let count = messages.len();
-        for m in messages.into_iter().rev() { self.ready.push_front(m); }
+        for m in messages.into_iter().rev() {
+            self.ready.push_front(m);
+        }
         self.next_tag.remove(&channel);
         Ok(count)
     }
@@ -195,10 +248,18 @@ impl ClassicQueue {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ExchangeKind { Default, Direct, Fanout, Topic }
+pub enum ExchangeKind {
+    Default,
+    Direct,
+    Fanout,
+    Topic,
+}
 
 #[derive(Debug, Clone)]
-struct Binding { queue: String, key: String }
+struct Binding {
+    queue: String,
+    key: String,
+}
 
 #[derive(Debug)]
 pub struct Exchange {
@@ -206,27 +267,47 @@ pub struct Exchange {
     bindings: Vec<Binding>,
 }
 impl Exchange {
-    pub fn new(kind: ExchangeKind) -> Self {Self {kind,bindings:Vec::new()}}
+    pub fn new(kind: ExchangeKind) -> Self {
+        Self {
+            kind,
+            bindings: Vec::new(),
+        }
+    }
     pub fn bind(&mut self, queue: &str, key: &str) -> bool {
-        if matches!(self.kind, ExchangeKind::Default) || queue.is_empty()
-            || queue.len() > 255 || key.len() > 255 || !valid_topic_binding(self.kind, key)
+        if matches!(self.kind, ExchangeKind::Default)
+            || queue.is_empty()
+            || queue.len() > 255
+            || key.len() > 255
+            || !valid_topic_binding(self.kind, key)
         {
             return false;
         }
-        if self.bindings.iter().any(|b| b.queue == queue && b.key == key) {
+        if self
+            .bindings
+            .iter()
+            .any(|b| b.queue == queue && b.key == key)
+        {
             return false;
         }
-        self.bindings.push(Binding { queue:queue.to_string(), key:key.to_string() });
+        self.bindings.push(Binding {
+            queue: queue.to_string(),
+            key: key.to_string(),
+        });
         true
     }
     pub fn remove_queue(&mut self, queue: &str) {
         self.bindings.retain(|b| b.queue != queue);
     }
     pub fn route(&self, key: &str, existing_queues: &BTreeSet<String>) -> Vec<String> {
-        if key.len() > 255 {return Vec::new();}
+        if key.len() > 255 {
+            return Vec::new();
+        }
         if self.kind == ExchangeKind::Default {
-            return existing_queues.contains(key).then(|| key.to_string())
-                .into_iter().collect();
+            return existing_queues
+                .contains(key)
+                .then(|| key.to_string())
+                .into_iter()
+                .collect();
         }
         let mut seen = BTreeSet::new();
         let mut targets = Vec::new();
@@ -245,18 +326,29 @@ impl Exchange {
     }
 }
 fn valid_topic_binding(kind: ExchangeKind, key: &str) -> bool {
-    if kind != ExchangeKind::Topic {return true;}
+    if kind != ExchangeKind::Topic {
+        return true;
+    }
     // Literal '*' and '#' tokens are reserved for matching, not partial words.
     !key.split('.').any(|segment| {
-        segment.is_empty() || (segment.contains('*') && segment != "*")
+        segment.is_empty()
+            || (segment.contains('*') && segment != "*")
             || (segment.contains('#') && segment != "#")
     })
 }
 pub fn topic_match(pattern: &str, key: &str) -> bool {
-    if pattern.len() > 255 || key.len() > 255 {return false;}
+    if pattern.len() > 255 || key.len() > 255 {
+        return false;
+    }
     let p: Vec<&str> = pattern.split('.').collect();
-    let k: Vec<&str> = if key.is_empty() {Vec::new()} else {key.split('.').collect()};
-    if p.len() > 128 || k.len() > 128 {return false;}
+    let k: Vec<&str> = if key.is_empty() {
+        Vec::new()
+    } else {
+        key.split('.').collect()
+    };
+    if p.len() > 128 || k.len() > 128 {
+        return false;
+    }
     let mut dp = vec![vec![false; k.len() + 1]; p.len() + 1];
     dp[p.len()][k.len()] = true;
     for i in (0..p.len()).rev() {

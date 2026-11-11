@@ -197,7 +197,7 @@ fn deterministic_randomized_transitions_preserve_unique_ownership_and_quotas() {
     let mut q = ClassicQueue::new(100, 1024).unwrap();
     let one = ch(1, 1, 1);
     let two = ch(2, 1, 1);
-    let mut seed: u64 = 0xA77_0_2026;
+    let mut seed: u64 = 0xA770_2026;
     for _ in 0..10_000 {
         seed ^= seed << 13;
         seed ^= seed >> 7;

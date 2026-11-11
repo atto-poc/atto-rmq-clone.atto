@@ -123,7 +123,7 @@ impl Listener {
                     // Saturate identity issuance permanently. A wrapped
                     // connection ID could let stale actor mail impersonate a
                     // new connection inside the same supervisor generation.
-                    let id = match self.issued.fetch_update(
+                    let id = match self.issued.try_update(
                         Ordering::AcqRel,
                         Ordering::Acquire,
                         |current| current.checked_add(1),

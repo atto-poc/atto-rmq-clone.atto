@@ -1,3 +1,5 @@
+use namespace protocol;
+
 // Pure, intentionally small guest-side limit predicates.
 // Each backend must compile/execute its own conformance vectors.
 define module rmq_limits

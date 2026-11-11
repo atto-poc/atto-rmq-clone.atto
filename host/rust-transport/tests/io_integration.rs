@@ -114,6 +114,8 @@ fn malformed_frames_fail_before_unbounded_allocation() {
     for input in [
         frame(8, 1, &[]),
         frame(99, 0, &[]),
+        frame(2, 0, &[0; 14]),
+        frame(3, 0, b"payload"),
         frame(1, 1, &[0, 0, 0, 0]),
     ] {
         let listener = listener(1);
@@ -191,4 +193,26 @@ fn rejects_bad_outgoing_frame_atomically() {
         peer.read(&mut buf).is_err(),
         "partial write before validation"
     );
+}
+
+#[test]
+fn outbound_content_on_connection_channel_is_rejected_before_any_write() {
+    for kind in [2u8, 3u8] {
+        let listener = listener(1);
+        let mut peer = connect(&listener);
+        peer.set_read_timeout(Some(Duration::from_millis(150))).unwrap();
+        let mut session = listener
+            .accept_until(Instant::now() + Duration::from_secs(1))
+            .unwrap()
+            .unwrap();
+        let err = session
+            .send_frames(&[
+                Frame { kind: 1, channel: 0, payload: vec![0, 10, 0, 10] },
+                Frame { kind, channel: 0, payload: vec![0; 14] },
+            ])
+            .unwrap_err();
+        assert_eq!(err.kind(), std::io::ErrorKind::InvalidInput);
+        let mut buf = [0u8; 1];
+        assert!(peer.read(&mut buf).is_err(), "header must be prevalidated");
+    }
 }

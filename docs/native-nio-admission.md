@@ -60,8 +60,40 @@ actor smoke**, not namespace `external mtd` lowering.
 The independent Rust guest-client vectors must send the same eight-byte
 header in 1-byte, 2+3+3-byte, and complete slices; malformed versions,
 premature EOF, and no unsolicited `connection.start` on bad preface are
-negative gates. These are guest **candidates** until a real compiler and
-nonzero-step run executes them; do not infer that source validity means
-native execution.
+negative gates. These vectors have now executed via the standalone Rust client on an exact
+Atto guest source blob in the private compiler carrier (see receipts below).
+The in-repo `#[ignore]` standalone guest-launcher test remains **NOT_EXECUTED**
+unless explicitly enabled; ordinary Rust/Go CI never substitutes for guest proof.
 
-**Compiler/type-check gate:** the Java #2894 draft NIO writer admits `List<int>`, not an arbitrary `Array<int>` receiver. The source now creates both the reassembly buffer and outgoing frame using `List<int>`. The Rust source-byte test remains static-only, while real guest integration cases are ignored unless explicitly run with a pinned compiler. No claims of Java parser/typechecker success are made on this PR head.
+**Compiler/type-check gate:** the Java #2894 draft NIO writer admits `List<int>`, not an arbitrary `Array<int>` receiver. The source now creates both the reassembly buffer and outgoing frame using `List<int>`. The Rust source-byte test remains static-only, while real guest integration cases are ignored unless explicitly run with a pinned compiler. Real parser/typechecker, JVM/Truffle execution and Rust network evidence are
+recorded below for the pinned guest blob, not for namespace actors.
+
+## Exact native guest + Rust client receipts — 2026-11-11
+
+**PASS — concrete scope:** Java/Truffle Atto compiler executes the actual
+`examples/native-async-nio-amqp-preface.atto` source, accepting an 8-byte
+AMQP 0-9-1 preface fragmented into eight separate TCP writes, and returns the
+canonical 36-byte `connection.start` frame. A separately compiled **Rust TCP
+client** performs positive and negative wire checks, not a Java/Go mock server.
+
+- Original Atto guest Git blob: `c68b33eb3c8be82c8debea04b8d02effa263b623`.
+- Latest Rust client Git blob: `7a5415736520ecc388b09dac5abdd888392bee18`.
+- [Run #43101948031](https://github.com/voxletra/voxletra-e2e/actions/runs/43101948031): first real compiler-backed Atto preface test, 1/1 JUnit passing (Java test client).
+- [Run #43102546151](https://github.com/voxletra/voxletra-e2e/actions/runs/43102546151): independent Rust binary validates real compiled Atto guest TCP response, JUnit 1/1 passing.
+- [Run #43103072988](https://github.com/voxletra/voxletra-e2e/actions/runs/43103072988): real Rust client positive + wrong protocol version + premature EOF, JUnit 1/1 passing.
+- [Run #43103297359](https://github.com/voxletra/voxletra-e2e/actions/runs/43103297359): **latest pinned Rust client** `7a541573...`, exact guest blob and NIO compiler SHA checks; 1/1 compiler-backed JUnit PASS, no skipped tests; all three scenarios pass.
+- Private read-only CI carrier branch: `voxletra/voxletra-e2e@validation/atto-rmq-compiled-preface-20261111`, carrier head `e7a6fd741d332ac036682f7dd67767bfd9e3836f`. Java NIO compiler snapshot is older selected source with compiler blob pins `4b1a512bbd0d9cf33692bb2ed2649b133d615345` (TypeChecker), `df597aad62d431e3b4ebddd4539b785bebf4ae4b` (OresEvalRootNode), `32832a78cbd1b8eb24feb307db656f055cbe8746` (AsyncNioTcp). This is not latest Java mainline certification.
+
+**Test security:** Only loopback NIO2 is exposed. Legacy shared actors need
+`NETWORK,ACTOR_SPAWN,SHARED_MEMORY` in the isolated test Context. Never grant
+`SHARED_MEMORY` implicitly to a production private/isolated actor. Negative
+cases substitute only the loopback port (15675/15676) in the original Atto
+source to avoid TCP rebind races, and require the guest to terminate normally.
+Neither context is publicly bound or given filesystem or shell access.
+
+**Still failing closed / NOT_EXECUTED:** namespace `declare actor` +
+`external mtd` runtime dispatch, critical sealed-state guest transitions,
+full AMQP 0-9-1 authentication/tune/open/channel negotiation, native Atto
+exchange/classic FIFO queue publisher-confirm/ACK, disk WAL/fsync/crash recovery,
+Raft quorum replication, LLVM/NativeAOT parity, and remote TLS/authz.
+Do not deploy or merge this milestone as a complete RabbitMQ clone.

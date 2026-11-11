@@ -1,7 +1,7 @@
 use namespace raft;
 
 // Math-only Raft entry: this is NOT an implemented consensus algorithm.
-define module rmq_raft_majority
+define module rmq_raft_majority as
   pub fnc has_quorum(int voters, int acknowledgements): bool {
     if voters < 1 then
       return false;

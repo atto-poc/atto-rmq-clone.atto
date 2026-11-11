@@ -2,7 +2,7 @@ name: protocol-reference-checks
 on:
   pull_request:
   push:
-    branches: [main, feat/amqp-classic-bootstrap]
+    branches: [main, feat/amqp-classic-bootstrap, audit/rust-wire-fuzz-and-channel-hardening]
 permissions:
   contents: read
 jobs:
@@ -31,3 +31,26 @@ jobs:
           test -f src/main.atto
           test -f docs/raft-invariants.md
           echo "Reference Go tests do NOT prove native AttoLang execution."
+
+  rust-wire-blackbox:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: reference/go/go.mod
+          cache: false
+      - name: Verify Rust compiler
+        run: |
+          rustc --version
+          cargo --version
+      - name: Build loopback reference for real TCP testing
+        working-directory: reference/go
+        run: go build -o "$RUNNER_TEMP/atto-rmq-reference" .
+      - name: Independent Rust wire and TCP regressions
+        env:
+          ATTO_RMQ_REFERENCE_BIN: ${{ runner.temp }}/atto-rmq-reference
+        run: cargo test --manifest-path tests/rust-wire/Cargo.toml --offline --all-targets -- --nocapture
+      - name: Rust strict clippy
+        run: cargo clippy --manifest-path tests/rust-wire/Cargo.toml --offline --all-targets -- -D warnings

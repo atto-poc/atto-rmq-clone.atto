@@ -149,6 +149,17 @@ func (c *client) close() {
 			if q.exclusive == c.id {
 				c.b.totalBytes -= q.bytes
 				delete(c.b.queues, name)
+				// A deleted exclusive queue must not leave bindings that could
+				// unexpectedly route into a later queue with the same name.
+				for _, exchange := range c.b.exchanges {
+					kept := exchange.bindings[:0]
+					for _, binding := range exchange.bindings {
+						if binding.queue != name {
+							kept = append(kept, binding)
+						}
+					}
+					exchange.bindings = kept
+				}
 			}
 		}
 		c.b.mu.Unlock()
@@ -428,7 +439,7 @@ func (c *client) exchangeDeclare(ch uint16, p []byte) error {
 	if name == "" || strings.HasPrefix(name, "amq.") {
 		return c.channelError(ch, 403, 40, 10, "reserved exchange name")
 	}
-	if bits&2 != 0 || bits&4 != 0 || bits&8 != 0 || len(args) > 0 {
+	if bits&^byte(17) != 0 || len(args) > 0 {
 		return c.channelError(ch, 540, 40, 10, "durable/auto-delete/internal/arguments not supported")
 	}
 	if typ != "direct" && typ != "fanout" && typ != "topic" {
@@ -472,7 +483,7 @@ func (c *client) queueDeclare(ch uint16, p []byte) error {
 	if name == "" {
 		return c.channelError(ch, 540, 50, 10, "server-named queues not implemented")
 	}
-	if flags&2 != 0 || flags&8 != 0 || len(args) > 0 {
+	if flags&^byte(21) != 0 || len(args) > 0 {
 		return c.channelError(ch, 540, 50, 10, "durable/auto-delete/queue arguments not supported")
 	}
 	c.b.mu.Lock()
@@ -531,8 +542,8 @@ func (c *client) queueBind(ch uint16, p []byte) error {
 	if err != nil || d.remaining() != 0 {
 		return errors.New("bad queue.bind")
 	}
-	if len(args) > 0 {
-		return c.channelError(ch, 540, 50, 20, "binding arguments unsupported")
+	if len(args) > 0 || bits&^byte(1) != 0 {
+		return c.channelError(ch, 540, 50, 20, "binding arguments or reserved flags unsupported")
 	}
 	if eName == "" {
 		return c.channelError(ch, 403, 50, 20, "default exchange binds automatically")
@@ -636,8 +647,8 @@ func (c *client) readContent(ch uint16, exchange, key string) (message, error) {
 	if err != nil {
 		return message{}, err
 	}
-	if len(props) < 2 {
-		return message{}, errors.New("missing property flags")
+	if err := validateBasicProperties(props); err != nil {
+		return message{}, err
 	}
 	data := make([]byte, 0, int(size))
 	for uint64(len(data)) < size {
@@ -674,8 +685,8 @@ func (c *client) publish(ch uint16, p []byte) error {
 	if err != nil {
 		return err
 	}
-	if flags&2 != 0 {
-		return c.channelError(ch, 540, 60, 40, "immediate publish unsupported")
+	if flags&^byte(1) != 0 {
+		return c.channelError(ch, 540, 60, 40, "immediate or reserved publish flags unsupported")
 	}
 	c.b.mu.Lock()
 	targets, err := c.b.targets(exchangeName, key)
@@ -774,17 +785,19 @@ func (c *client) consume(ch uint16, p []byte) error {
 	if err != nil || d.remaining() != 0 {
 		return errors.New("bad consume")
 	}
-	if tag == "" || bits&1 != 0 || bits&4 != 0 || len(args) > 0 {
+	if tag == "" || bits&^byte(10) != 0 || len(args) > 0 {
 		return c.channelError(ch, 540, 60, 20, "consumer feature not implemented")
 	}
 	c.b.mu.Lock()
 	q := c.b.queues[name]
 	state := c.channels[ch]
 	if q != nil && (q.exclusive == 0 || q.exclusive == c.id) {
-		if _, exists := state.consumers[tag]; !exists {
-			state.consumers[tag] = name
-			q.consumers = append(q.consumers, &consumer{c: c, channel: ch, tag: tag, noAck: bits&2 != 0})
+		if _, exists := state.consumers[tag]; exists {
+			c.b.mu.Unlock()
+			return c.channelError(ch, 406, 60, 20, "consumer tag already in use")
 		}
+		state.consumers[tag] = name
+		q.consumers = append(q.consumers, &consumer{c: c, channel: ch, tag: tag, noAck: bits&2 != 0})
 	}
 	c.b.mu.Unlock()
 	if q == nil {
@@ -810,6 +823,9 @@ func (c *client) cancel(ch uint16, p []byte) error {
 	bits, err := d.byte()
 	if err != nil || d.remaining() != 0 {
 		return errors.New("bad cancel")
+	}
+	if bits&^byte(1) != 0 {
+		return c.channelError(ch, 540, 60, 30, "reserved cancel flags")
 	}
 	c.b.mu.Lock()
 	name := c.channels[ch].consumers[tag]
@@ -897,6 +913,9 @@ func (c *client) get(ch uint16, p []byte) error {
 	if err != nil || d.remaining() != 0 {
 		return errors.New("bad basic.get")
 	}
+	if noAck&^byte(1) != 0 {
+		return c.channelError(ch, 540, 60, 70, "reserved get flags")
+	}
 	c.b.mu.Lock()
 	q := c.b.queues[name]
 	if q == nil {
@@ -944,6 +963,11 @@ func (c *client) ack(ch uint16, p []byte, mode int) error {
 	if err != nil || d.remaining() != 0 {
 		return errors.New("bad ack/nack")
 	}
+	if (mode != 2 && bits&^byte(1) != 0) || (mode == 2 && bits&^byte(3) != 0) {
+		var op uint16 = 80
+		if mode == 1 { op = 90 } else if mode == 2 { op = 120 }
+		return c.channelError(ch, 540, 60, op, "reserved acknowledgement flags")
+	}
 	multiple := mode != 1 && bits&1 != 0
 	requeue := (mode == 1 && bits&1 != 0) || (mode == 2 && bits&2 != 0)
 	c.b.mu.Lock()
@@ -956,7 +980,9 @@ func (c *client) ack(ch uint16, p []byte, mode int) error {
 	}
 	if len(tags) == 0 {
 		c.b.mu.Unlock()
-		return c.channelError(ch, 406, 60, 80, "unknown delivery tag")
+		var op uint16 = 80
+		if mode == 1 { op = 90 } else if mode == 2 { op = 120 }
+		return c.channelError(ch, 406, 60, op, "unknown delivery tag")
 	}
 	sort.Slice(tags, func(i, j int) bool { return tags[i] > tags[j] })
 	affected := make(map[string]bool)
@@ -990,6 +1016,9 @@ func (c *client) confirm(ch uint16, p []byte) error {
 	if err != nil || d.remaining() != 0 {
 		return errors.New("bad confirm.select")
 	}
+	if flags&^byte(1) != 0 {
+		return c.channelError(ch, 540, 85, 10, "reserved confirm flags")
+	}
 	c.b.mu.Lock()
 	c.channels[ch].confirm = true
 	c.b.mu.Unlock()
@@ -997,4 +1026,32 @@ func (c *client) confirm(ch uint16, p []byte) error {
 		return c.sendMethod(ch, 85, 11, nil)
 	}
 	return nil
+}
+
+// validateBasicProperties fails closed on malformed BASIC content header property
+// flags and lengths. Tables are length-delimited and opaque in this reference;
+// this check does not claim full RabbitMQ field-table type parity.
+func validateBasicProperties(props []byte) error {
+ d := parse(props)
+ flags, err := d.uint16()
+ if err != nil { return err }
+ if flags&3 != 0 { return errors.New("reserved or continuation property flags") }
+ for bit := 15; bit >= 2; bit-- {
+  if flags&(uint16(1)<<uint(bit)) == 0 { continue }
+  switch bit {
+  case 15,14,10,9,8,7,5,4,3,2:
+   _,err=d.short()
+  case 13:
+   _,err=d.table()
+  case 12,11:
+   var field byte
+   field,err=d.byte()
+   if err==nil && bit==12 && field!=1 && field!=2 {err=errors.New("invalid delivery-mode")}
+  case 6:
+   _,err=d.uint64()
+  }
+  if err != nil { return err }
+ }
+ if d.remaining()!=0 {return errors.New("trailing BASIC properties")}
+ return nil
 }

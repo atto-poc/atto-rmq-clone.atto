@@ -1,0 +1,29 @@
+name: Atto actor vs no-actor 12k preface source gates
+on:
+  push:
+    branches: [perf/actor-nio-ablation-20261111]
+  pull_request:
+    paths:
+      - 'bench/preface/ablation/**'
+      - '.github/workflows/atto-actor-ablation.yml'
+permissions:
+  contents: read
+jobs:
+  ablation-sources:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Compile and run independent Rust source invariants
+        shell: bash
+        run: |
+          set -euo pipefail
+          rustc --edition=2021 --test -D warnings \
+            bench/preface/ablation/source_contract.rs -o "$RUNNER_TEMP/ablation-shape"
+          "$RUNNER_TEMP/ablation-shape"
+          rustc --edition=2021 -O -D warnings \
+            bench/preface/ablation/driver.rs -o "$RUNNER_TEMP/ablation-client"
+          echo ABLATION_SOURCE_SHAPE=EXECUTED
+          echo ABLATION_COMPILED_ATTO_GUEST=NOT_EXECUTED_ON_SOURCE_ONLY_JOB

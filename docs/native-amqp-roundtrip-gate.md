@@ -40,6 +40,29 @@ A fresh compiler-backed [carrier run #43124323127](https://github.com/voxletra/v
    with the same wire vectors. Keep source, hosted guest and backend
    parity results in separate rows.
 
+## First runtime-controlled namespace actor bootstrap (limited)
+
+`examples/native-namespace-return-only.atto` is **byte-identical** to the
+Java namespace-actor bootstrap fixture (Git source blob
+`b210f9d50a5c437af9d900c22615aca83babbbd3`). It contains a single
+`declare actor Probe;` with private `external mtd init` and
+`receive(ActorMail<int>)`, both limited to `return;`. The Java-only,
+package-private bootstrap executes it through the existing
+`ActorRuntime.ActorCodeExecutor` and preserves the ordinary TypeChecker's
+mandatory nonexecution fence.
+
+Funded [carrier #43146915489](https://github.com/voxletra/voxletra-e2e/actions/runs/43146915489)
+executed **6/6 non-skipped JUnit** on exact file blobs: actor initialization,
+two mailbox turns and drain; wrong-type mail rejection; attempted direct
+entrypoint calls; unsupported declaration rejection; normal TypeChecker
+fail-closed; and stale ActorRef rejection after reincarnation.
+
+**Not yet:** a guest-executable `ConnectionActor` source, actor-owned state,
+`critical` write lowering, a working AMQP broker, a normal
+Graal/Atto namespace guest execution path, or full-PR-tree evidence. The
+carrier tree differs from the upstream PR tree, and the fixture's Rust
+checks are source-shape checks only.
+
 ## Exact-tree guest execution
 
 A separate trusted carrier **with the real Atto compiler installed** must

@@ -117,7 +117,7 @@ fn true_atto_namespace_actor_critical_ownership_contracts() {
 #[test]
 fn source_guard_rejects_missing_critical_and_await_inside_state_loan() {
     let invalid = CONNECTION.replacen("critical mtd", "pub mtd", 1);
-    assert!(critical_regions(&invalid).is_ok()); // Other methods remain.
+    assert!(critical_regions(&invalid).is_err()); // State write escaped critical.
     assert!(connection_contract(&invalid).is_err()); // first method fence lost.
     let invalid = CHANNEL.replacen(
         "using state.write(critical |s| -> {",

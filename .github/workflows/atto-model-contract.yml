@@ -1,0 +1,34 @@
+name: true Atto namespace actor ownership source contract
+on:
+  push:
+    branches: [feat/true-atto-owned-channel-queue-20261111]
+  pull_request:
+    paths:
+      - 'src/actors/**'
+      - 'src/protocol/handshake_bounds.atto'
+      - 'tests/atto-model-contract/**'
+      - '.github/workflows/atto-model-contract.yml'
+permissions:
+  contents: read
+jobs:
+  source-contract:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Negative mutation evidence and actor ownership source contract
+        shell: bash
+        run: |
+          set -euo pipefail
+          rustc --edition=2021 --test -D warnings \
+            tests/atto-model-contract/source_contract.rs -o "$RUNNER_TEMP/atto-actor-contract"
+          "$RUNNER_TEMP/atto-actor-contract" --nocapture
+          echo "ATTO_SOURCE_OWNERSHIP_NEGATIVE_MUTATIONS=EXECUTED"
+      - name: Scope of evidence
+        shell: bash
+        run: |
+          echo "NAMESPACE_ACTOR_COMPILER_GUEST_EXECUTION=NOT_EXECUTED"
+          echo "RUNTIME_EXTERNAL_MTD_DISPATCH=NOT_EXECUTED"
+          echo "NATIVE_AMQP_PUBLISH_CONSUME_ACK=NOT_EXECUTED"

@@ -226,7 +226,6 @@ fn outbound_content_on_connection_channel_is_rejected_before_any_write() {
     }
 }
 
-
 #[test]
 fn channel_zero_content_is_rejected_before_mailbox_admission() {
     // The transport must reject the header before reading any body and before
@@ -246,7 +245,11 @@ fn channel_zero_content_is_rejected_before_mailbox_admission() {
         let error = session.publish_frame(&tx).unwrap_err();
         assert_eq!(error.kind(), std::io::ErrorKind::InvalidData);
         assert!(rx.try_recv().is_err(), "invalid channel-zero mail escaped");
-        assert_eq!(listener.active_count(), 1, "session credit changed on invalid ingress");
+        assert_eq!(
+            listener.active_count(),
+            1,
+            "session credit changed on invalid ingress"
+        );
         drop(session);
         assert_eq!(listener.active_count(), 0);
     }

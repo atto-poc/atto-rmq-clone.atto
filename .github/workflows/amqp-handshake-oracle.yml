@@ -5,6 +5,7 @@ on:
   pull_request:
     paths:
       - 'protocol/rust-handshake/**'
+      - 'src/protocol/connection_gates.atto'
       - '.github/workflows/amqp-handshake-oracle.yml'
 permissions:
   contents: read

@@ -109,6 +109,9 @@ fn channel_contract(source: &str) -> Result<(), &'static str> {
             return Err("missing channel tag, confirm or overflow fence");
         }
     }
+    if source.matches("if s.activated and !s.closing").count() != 2 {
+        return Err("both channel sequence reservations must be activation fenced");
+    }
     Ok(())
 }
 

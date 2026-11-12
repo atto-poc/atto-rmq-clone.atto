@@ -19,6 +19,10 @@ the Rust/Go reference behavior must not be reported as native guest parity.
   It cannot be marked passing until the namespace actor runtime, full
   negotiation and guest network/mailbox wiring exist.
 
+## New exact-source compiler evidence
+
+A fresh compiler-backed [carrier run #43124323127](https://github.com/voxletra/voxletra-e2e/actions/runs/43124323127) first **FAILED** at `1:1` because the older Java parser rejected `use namespace examples;`. The isolated parser patch recognizes contextual `use namespace <flat-name>;` and preserves legacy `namespace`; the [final retest #43124848591](https://github.com/voxletra/voxletra-e2e/actions/runs/43124848591) **PASSED** after checking exact guest and compiler blobs, building a Rust TCP client, then executing 3 parser JUnit checks and 1 real guest JUnit with zero skipped/errors/failures. The source blob matched the current repository's `examples/native-async-nio-amqp-preface.atto` exactly. This is a **patched compiler candidate**, not certified Java main or native namespace actor dispatch. Java PR #2892 now contains the parser fix and additional negative tests; its own exact-head verification remains separate.
+
 ## Compiler prerequisites
 
 1. Integrate upstream Java compiler namespace `declare actor`,
@@ -71,7 +75,7 @@ command.
 | Source namespace selector and four negative mutations | PR CI required |
 | Go protocol + Rust wire reference | PR CI required; **reference-only** |
 | Real legacy-inline Atto connection.start on old pinned blob | Previously executed; **superseded by header edit** |
-| New header's real Atto preface recompile | **NOT_EXECUTED** |
+| New header's real Atto preface recompile | **PASS** on separate patched Java/Truffle carrier [run #43124848591](https://github.com/voxletra/voxletra-e2e/actions/runs/43124848591), guest blob `b7efa20ae6a690ba191b71312e1b585d9dd4b5fc`, 4/4 JUnit executed with zero skips; **preface only, not full broker** |
 | Namespace `external mtd`/critical state compilation | **NOT_EXECUTED** |
 | Real Atto 1,000-message publish/get/ACK | **NOT_EXECUTED** |
 | LLVM/AOT guest parity | **NOT_EXECUTED** |

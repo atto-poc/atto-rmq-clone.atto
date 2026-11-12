@@ -1,0 +1,31 @@
+name: AttoRMQ owned Bytes preface source contracts
+on:
+  push:
+    branches: [perf/rmq-owned-bytes-actor-20261112]
+  pull_request:
+    paths:
+      - 'bench/preface/ablation/atto_*owned_12000.atto'
+      - 'bench/preface/ablation/source_contract_owned.rs'
+      - '.github/workflows/atto-owned-bytes-source.yml'
+permissions:
+  contents: read
+jobs:
+  source-contracts:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Execute independent Rust source-only checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          rustc --edition=2021 --test -D warnings \
+            bench/preface/ablation/source_contract_owned.rs -o "$RUNNER_TEMP/owned-contract"
+          "$RUNNER_TEMP/owned-contract"
+          rustc --edition=2021 -O -D warnings \
+            bench/preface/ablation/driver.rs -o "$RUNNER_TEMP/preface-driver"
+          echo ATTO_OWNED_BYTES_SOURCE_SHAPE=EXECUTED
+          echo REAL_ATTO_OWNED_BYTES_GUEST=NOT_EXECUTED_ON_SOURCE_ONLY_JOB
+          echo AMQP_BROKER_PUBLISH_CONSUME_ACK=NOT_EXECUTED

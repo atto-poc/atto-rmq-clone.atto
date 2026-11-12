@@ -1,0 +1,99 @@
+use namespace bench;
+
+// EXPERIMENTAL: AMQP 0-9-1 native guest preface only, NOT a broker.
+// Experimental: compiler branch #2925 adds owned Bytes NIO2; compile against a pinned compatible runtime. The
+// namespace external-mtd actor broker remains blocked on compiler lowering.
+define actor AmqpPrefaceProbe as
+  receive(ActorMail<List<int>> mail): void {
+    self.send(mail.value);
+    self.end();
+    return;
+  }
+end
+
+// RESTRICTED MICROBENCH — 12,000 sequential AMQP preface connections.
+// Long-run actor-per-connection diagnostic. 12,000 connections; not broker queue ops.
+pub async routine main(): void {
+  val listener = await network.listen_async("127.0.0.1", 15777);
+  for let connection = 0; connection < 12000; connection++ do
+    val socket = await listener.accept_async();
+    let mut List<int> header = [];
+    // No assumption that one TCP read returns all eight bytes.
+    for let attempt = 0; attempt < 8; attempt++ do
+      if header.size < 8; do
+        val fragment = await socket.read_buffer_async(8 - header.size);
+        if fragment.size == 0; do
+          await socket.close_async();
+          await listener.close_async();
+          return;
+        fi
+        for let j = 0; j < fragment.size; j++ do
+          header.add(fragment.get(j));
+        done
+      fi
+    done
+    if header.size != 8; do
+      await socket.close_async();
+      await listener.close_async();
+      return;
+    fi
+    if header.get(0) != 65; do
+      await socket.close_async();
+      await listener.close_async();
+      return;
+    fi
+    if header.get(1) != 77; do
+      await socket.close_async();
+      await listener.close_async();
+      return;
+    fi
+    if header.get(2) != 81; do
+      await socket.close_async();
+      await listener.close_async();
+      return;
+    fi
+    if header.get(3) != 80; do
+      await socket.close_async();
+      await listener.close_async();
+      return;
+    fi
+    if header.get(4) != 0; do
+      await socket.close_async();
+      await listener.close_async();
+      return;
+    fi
+    if header.get(5) != 0; do
+      await socket.close_async();
+      await listener.close_async();
+      return;
+    fi
+    if header.get(6) != 9; do
+      await socket.close_async();
+      await listener.close_async();
+      return;
+    fi
+    if header.get(7) != 1; do
+      await socket.close_async();
+      await listener.close_async();
+      return;
+    fi
+    val worker = spawn AmqpPrefaceProbe();
+    await worker.get_ready();
+    worker.send(header);
+    val received = (await worker.outputs.next()).value.unwrap();
+    val admitted = received.value;
+    if admitted.size != 8; do
+      await socket.close_async();
+      await listener.close_async();
+      await worker.get_done();
+      return;
+    fi
+    // One immutable owned binary frame, no List<int> construction on NIO write.
+    const Bytes start = Bytes.from_list([1, 0, 0, 0, 0, 0, 28, 0, 10, 0, 10, 0, 9, 0, 0, 0, 0, 0, 0, 0, 5, 80, 76, 65, 73, 78, 0, 0, 0, 5, 101, 110, 95, 85, 83, 206]);
+    await socket.write_buffer_async(start);
+    await socket.close_async();
+    await worker.get_done();
+  done
+  await listener.close_async();
+  return;
+}

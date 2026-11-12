@@ -1,5 +1,5 @@
 use atto_rmq_amqp_handshake_oracle::{
-    Authenticator, DenyAll, Error, Negotiation, State, PREFACE, START_FRAME
+    Authenticator, DenyAll, Error, Negotiation, State, PREFACE, START_FRAME,
 };
 
 struct OnlyTestUser;
@@ -32,8 +32,10 @@ fn admit(auth: &impl Authenticator) -> Negotiation {
     let mut n = Negotiation::new();
     assert_eq!(n.protocol_header(PREFACE).unwrap(), START_FRAME);
     assert_eq!(n.state(), State::ExpectStartOk);
-    let tune = n.method(&start_ok(b"example", b"not-a-production-password"), auth).unwrap();
-    assert_eq!(&tune[..11], &[1,0,0,0,0,0,12,0,10,0,30]);
+    let tune = n
+        .method(&start_ok(b"example", b"not-a-production-password"), auth)
+        .unwrap();
+    assert_eq!(&tune[..11], &[1, 0, 0, 0, 0, 0, 12, 0, 10, 0, 30]);
     assert_eq!(n.state(), State::ExpectTuneOk);
     n
 }
@@ -44,28 +46,50 @@ fn accepted_auth_tune_open_sequence() {
     tune.extend_from_slice(&32u16.to_be_bytes());
     tune.extend_from_slice(&131_072u32.to_be_bytes());
     tune.extend_from_slice(&30u16.to_be_bytes());
-    assert!(n.method(&wire(10, 31, &tune), &OnlyTestUser).unwrap().is_empty());
+    assert!(n
+        .method(&wire(10, 31, &tune), &OnlyTestUser)
+        .unwrap()
+        .is_empty());
     assert_eq!(n.state(), State::ExpectOpen);
-    let opened = n.method(&wire(10, 40, &[1, b'/', 0, 0]), &OnlyTestUser).unwrap();
+    let opened = n
+        .method(&wire(10, 40, &[1, b'/', 0, 0]), &OnlyTestUser)
+        .unwrap();
     assert_eq!(opened, wire(10, 41, &[0]));
     assert_eq!(n.state(), State::Open);
     assert_eq!(n.negotiated_limits(), Some((32, 131_072, 30)));
-    assert_eq!(n.method(&wire(20, 10, &[]), &OnlyTestUser), Err(Error::UnexpectedMethod));
+    assert_eq!(
+        n.method(&wire(20, 10, &[]), &OnlyTestUser),
+        Err(Error::UnexpectedMethod)
+    );
     assert_eq!(n.state(), State::Closed);
 }
 #[test]
 fn denies_auth_without_any_success_reply() {
     let mut n = Negotiation::new();
     assert_eq!(n.protocol_header(PREFACE).unwrap(), START_FRAME);
-    assert_eq!(n.method(&start_ok(b"example", b"not-a-production-password"), &DenyAll),
-        Err(Error::AccessDenied));
+    assert_eq!(
+        n.method(
+            &start_ok(b"example", b"not-a-production-password"),
+            &DenyAll
+        ),
+        Err(Error::AccessDenied)
+    );
     assert_eq!(n.state(), State::Closed);
-    assert_eq!(n.method(&start_ok(b"example", b"not-a-production-password"), &OnlyTestUser),
-        Err(Error::Closed));
+    assert_eq!(
+        n.method(
+            &start_ok(b"example", b"not-a-production-password"),
+            &OnlyTestUser
+        ),
+        Err(Error::Closed)
+    );
 }
 #[test]
 fn invalid_prefaces_and_replay_fail_closed() {
-    for bad in [b"AMQP\0\0\x09\0".as_slice(), b"AMQ".as_slice(), b"NOPE\0\0\x09\x01".as_slice()] {
+    for bad in [
+        b"AMQP\0\0\x09\0".as_slice(),
+        b"AMQ".as_slice(),
+        b"NOPE\0\0\x09\x01".as_slice(),
+    ] {
         let mut n = Negotiation::new();
         assert_eq!(n.protocol_header(bad), Err(Error::InvalidPreface));
         assert_eq!(n.state(), State::Closed);
@@ -79,8 +103,10 @@ fn invalid_prefaces_and_replay_fail_closed() {
 fn replay_tune_open_unauthenticated_unsupported_method_fail_closed() {
     let mut n = Negotiation::new();
     n.protocol_header(PREFACE).unwrap();
-    assert_eq!(n.method(&wire(10, 31, &[0; 8]), &OnlyTestUser),
-        Err(Error::UnexpectedMethod));
+    assert_eq!(
+        n.method(&wire(10, 31, &[0; 8]), &OnlyTestUser),
+        Err(Error::UnexpectedMethod)
+    );
     assert_eq!(n.state(), State::Closed);
     for args in [vec![], vec![0; 20], vec![0; 4096]] {
         let mut n = Negotiation::new();
@@ -97,10 +123,13 @@ fn frame_header_and_length_mutation_rejected_without_allocation() {
     for cut in 0..good.len() {
         let mut n = Negotiation::new();
         n.protocol_header(PREFACE).unwrap();
-        assert_eq!(n.method(&good[..cut], &OnlyTestUser), Err(Error::FrameInvalid),
-            "cut={cut}");
+        assert_eq!(
+            n.method(&good[..cut], &OnlyTestUser),
+            Err(Error::FrameInvalid),
+            "cut={cut}"
+        );
     }
-    for pos in [0,1,2,3,4,5,6,good.len()-1] {
+    for pos in [0, 1, 2, 3, 4, 5, 6, good.len() - 1] {
         let mut frame = good.clone();
         frame[pos] ^= 0xff;
         let mut n = Negotiation::new();
@@ -112,30 +141,52 @@ fn frame_header_and_length_mutation_rejected_without_allocation() {
 #[test]
 fn overlarge_untrusted_lengths_rejected_before_read() {
     let mut malformed = start_ok(b"example", b"not-a-production-password");
-    let offset = 7+4+4+1+5;
-    malformed[offset..offset+4].copy_from_slice(&u32::MAX.to_be_bytes());
+    let offset = 7 + 4 + 4 + 1 + 5;
+    malformed[offset..offset + 4].copy_from_slice(&u32::MAX.to_be_bytes());
     let mut n = Negotiation::new();
     n.protocol_header(PREFACE).unwrap();
-    assert_eq!(n.method(&malformed, &OnlyTestUser), Err(Error::InvalidFields));
+    assert_eq!(
+        n.method(&malformed, &OnlyTestUser),
+        Err(Error::InvalidFields)
+    );
 }
 #[test]
 fn negotiate_limits_out_of_range_fails_closed() {
-    for (ch, max, hb) in [(0, 131_072, 30), (33, 131_072, 30), (32, 4095, 30),
-        (32, 131_073, 30), (32, 131_072, 31)] {
+    for (ch, max, hb) in [
+        (0, 131_072, 30),
+        (33, 131_072, 30),
+        (32, 4095, 30),
+        (32, 131_073, 30),
+        (32, 131_072, 31),
+    ] {
         let mut n = admit(&OnlyTestUser);
-        let args = [ch.to_be_bytes().to_vec(), max.to_be_bytes().to_vec(), hb.to_be_bytes().to_vec()].concat();
-        assert_eq!(n.method(&wire(10, 31, &args), &OnlyTestUser), Err(Error::InvalidFields));
+        let args = [
+            ch.to_be_bytes().to_vec(),
+            max.to_be_bytes().to_vec(),
+            hb.to_be_bytes().to_vec(),
+        ]
+        .concat();
+        assert_eq!(
+            n.method(&wire(10, 31, &args), &OnlyTestUser),
+            Err(Error::InvalidFields)
+        );
         assert_eq!(n.state(), State::Closed);
     }
 }
 #[test]
 fn wrong_vhost_is_not_accepted() {
     let mut n = admit(&OnlyTestUser);
-    let args = [32u16.to_be_bytes().as_slice(), 131_072u32.to_be_bytes().as_slice(),
-        30u16.to_be_bytes().as_slice()].concat();
+    let args = [
+        32u16.to_be_bytes().as_slice(),
+        131_072u32.to_be_bytes().as_slice(),
+        30u16.to_be_bytes().as_slice(),
+    ]
+    .concat();
     n.method(&wire(10, 31, &args), &OnlyTestUser).unwrap();
-    assert_eq!(n.method(&wire(10, 40, &[1,b'x',0,0]), &OnlyTestUser),
-        Err(Error::InvalidFields));
+    assert_eq!(
+        n.method(&wire(10, 40, &[1, b'x', 0, 0]), &OnlyTestUser),
+        Err(Error::InvalidFields)
+    );
     assert_eq!(n.state(), State::Closed);
 }
 #[test]

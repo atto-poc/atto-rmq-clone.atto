@@ -66,7 +66,10 @@ impl MajorityCommitGate {
             return Err(GateError::InvalidVoter);
         }
         let unique: BTreeSet<u8> = votes.iter().copied().collect();
-        if unique.iter().any(|id| !self.durable_prefix.contains_key(id)) {
+        if unique
+            .iter()
+            .any(|id| !self.durable_prefix.contains_key(id))
+        {
             return Err(GateError::InvalidVoter);
         }
         if unique.len() < 2 || !unique.contains(&candidate) {
@@ -93,7 +96,10 @@ impl MajorityCommitGate {
         if self.durable_prefix[&leader] != self.last_index() {
             return Err(GateError::MissingPrefix);
         }
-        let next = self.last_index().checked_add(1).ok_or(GateError::InvalidIndex)?;
+        let next = self
+            .last_index()
+            .checked_add(1)
+            .ok_or(GateError::InvalidIndex)?;
         self.entry_terms.push(term);
         self.durable_prefix.insert(leader, next);
         Ok(next)
@@ -135,7 +141,11 @@ impl MajorityCommitGate {
             if self.entry_terms[(index - 1) as usize] != self.current_term {
                 continue;
             }
-            let durable = self.durable_prefix.values().filter(|&&n| n >= index).count();
+            let durable = self
+                .durable_prefix
+                .values()
+                .filter(|&&n| n >= index)
+                .count();
             if durable >= 2 {
                 self.committed = index;
                 break;

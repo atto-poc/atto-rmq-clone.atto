@@ -16,14 +16,19 @@ define module rmq_handshake_bounds as
         return true;
     }
     pub fnc frame_payload_allowed(int bytes, int frame_max): bool {
-        if frame_max < 4096 or frame_max > 131072 then return false; fi
-        if bytes < 0 or bytes > frame_max - 8 then return false; fi
+        if frame_max < 4096 then return false; fi
+        if frame_max > 131072 then return false; fi
+        if bytes < 0 then return false; fi
+        if bytes > frame_max - 8 then return false; fi
         return true;
     }
     pub fnc tune_allowed(int channels, int frame_max, int heartbeat): bool {
-        if channels < 1 or channels > 32 then return false; fi
-        if frame_max < 4096 or frame_max > 131072 then return false; fi
-        if heartbeat < 0 or heartbeat > 30 then return false; fi
+        if channels < 1 then return false; fi
+        if channels > 32 then return false; fi
+        if frame_max < 4096 then return false; fi
+        if frame_max > 131072 then return false; fi
+        if heartbeat < 0 then return false; fi
+        if heartbeat > 30 then return false; fi
         return true;
     }
 end

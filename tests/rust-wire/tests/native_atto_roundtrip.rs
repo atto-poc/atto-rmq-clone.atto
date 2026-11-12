@@ -183,6 +183,14 @@ fn get_and_ack(socket: &mut TcpStream, expected: &[u8]) {
     send_method(socket, 1, 60, 80, &ack);
 }
 
+fn assert_queue_drained(socket: &mut TcpStream) {
+    let mut args = 0u16.to_be_bytes().to_vec();
+    args.extend(short(QUEUE));
+    args.push(1); // no_ack, but get-empty cannot consume a message
+    send_method(socket, 1, 60, 70, &args);
+    expect_method(socket, 1, 60, 72); // basic.get-empty
+}
+
 #[test]
 fn native_broker_source_starts_with_namespace_selector() {
     assert_eq!(SOURCE.lines().next(), Some("use namespace rmq;"));
@@ -190,10 +198,19 @@ fn native_broker_source_starts_with_namespace_selector() {
 
 #[test]
 #[ignore = "requires compiled namespace actor + async NIO broker, pinned source tree and compiler"]
-fn compiled_atto_broker_publishes_consumes_and_acks_1000_binary_messages() {
+fn compiled_atto_broker_one_then_1000_binary_message_roundtrips() {
     let (_guest, mut socket) = start_compiled_guest();
     handshake(&mut socket);
     open_and_declare(&mut socket);
+
+    // P0 isolation gate: prove one real guest-owned publish/get/ACK
+    // before running the larger 1,000-message fixture.
+    let smoke = [0x00u8, 0xff, 0x80, 0x7f];
+    publish(&mut socket, &smoke);
+    qos_barrier(&mut socket);
+    get_and_ack(&mut socket, &smoke);
+    qos_barrier(&mut socket);
+    assert_queue_drained(&mut socket);
 
     for i in 0..1000u32 {
         let mut payload = i.to_be_bytes().to_vec();
@@ -208,9 +225,5 @@ fn compiled_atto_broker_publishes_consumes_and_acks_1000_binary_messages() {
         get_and_ack(&mut socket, &payload);
     }
     qos_barrier(&mut socket);
-    let mut args = 0u16.to_be_bytes().to_vec();
-    args.extend(short(QUEUE));
-    args.push(1);
-    send_method(&mut socket, 1, 60, 70, &args);
-    expect_method(&mut socket, 1, 60, 72); // queue drained after all ACKs
+    assert_queue_drained(&mut socket);
 }

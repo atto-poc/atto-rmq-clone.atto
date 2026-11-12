@@ -14,7 +14,7 @@ end
 // RESTRICTED MICROBENCH — 12,000 sequential AMQP preface connections.
 // Long-run actor-per-connection diagnostic. 12,000 connections; not broker queue ops.
 pub async routine main(): void {
-  val listener = await network.listen_async("127.0.0.1", 15777);
+  val listener = await network.listen_async("127.0.0.1", 15779);
   for let connection = 0; connection < 12000; connection++ do
     val socket = await listener.accept_async();
     let mut List<int> header = [];

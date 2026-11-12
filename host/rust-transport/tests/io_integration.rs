@@ -225,3 +225,29 @@ fn outbound_content_on_connection_channel_is_rejected_before_any_write() {
         assert!(peer.read(&mut buf).is_err(), "header must be prevalidated");
     }
 }
+
+
+#[test]
+fn channel_zero_content_is_rejected_before_mailbox_admission() {
+    // The transport must reject the header before reading any body and before
+    // issuing guest mail, including when the peer only writes the 7-byte header.
+    for kind in [2u8, 3u8] {
+        let listener = listener(1);
+        let mut peer = connect(&listener);
+        let mut session = listener
+            .accept_until(Instant::now() + Duration::from_secs(1))
+            .unwrap()
+            .unwrap();
+        let (tx, rx) = sync_channel(1);
+        let mut header = [0u8; 7];
+        header[0] = kind;
+        header[3..7].copy_from_slice(&u32::MAX.to_be_bytes());
+        peer.write_all(&header).unwrap();
+        let error = session.publish_frame(&tx).unwrap_err();
+        assert_eq!(error.kind(), std::io::ErrorKind::InvalidData);
+        assert!(rx.try_recv().is_err(), "invalid channel-zero mail escaped");
+        assert_eq!(listener.active_count(), 1, "session credit changed on invalid ingress");
+        drop(session);
+        assert_eq!(listener.active_count(), 0);
+    }
+}

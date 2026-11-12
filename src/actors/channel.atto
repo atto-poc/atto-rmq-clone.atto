@@ -5,6 +5,16 @@ use namespace rmq_transport;
 
 declare actor ChannelActor;
 
+
+// Closed nominal actor-mail ADT. Tags and confirms remain actor-owned and
+// inactive until the runtime issues a generation-bound activation grant.
+define enum ChannelMail as
+    DeliveryTagRequested;
+    PublisherSequenceRequested;
+    CloseRequested;
+end
+
+
 // Delivery tags and confirms are scoped to ONE logical AMQP 0-9-1 channel.
 // A channel may route to many queues; it never owns mutable queue storage.
 define state on actor ChannelActor as {
@@ -24,9 +34,20 @@ external mtd (ChannelActor c) init(): void {
 }
 
 external mtd (ChannelActor c) receive(ActorMail<ChannelMail> mail): void {
-    // FAIL CLOSED until runtime issues unforgeable mail/receipt capabilities.
-    // Dispatch only after matching connection_generation and owner ActorRef.
-    // ACK/NACK must resolve tags through this actor; cross-channel tags fail.
+    // Runtime-only dispatch. These variants carry no ChannelActivationGrant.
+    // Both sequence operations remain zero until activated=true is issued
+    // by the trusted runtime for the current actor generation.
+    match mail.value over
+        on ChannelMail.DeliveryTagRequested as () -> {
+            c.send(c.reserve_delivery_tag());
+        }
+        on ChannelMail.PublisherSequenceRequested as () -> {
+            c.send(c.reserve_publish_seq());
+        }
+        on ChannelMail.CloseRequested as () -> {
+            c.close_channel();
+        }
+    end
     return;
 }
 

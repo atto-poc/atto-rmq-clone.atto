@@ -76,6 +76,8 @@ fn connection_contract(source: &str) -> Result<(), &'static str> {
         "critical mtd (ConnectionActor c) reserve_frame_credit(int bytes): bool",
         "critical mtd (ConnectionActor c) finish_frame_credit(int bytes, int expected_generation): bool",
         "expected_generation == s.generation",
+        "let bool authenticated : false;",
+        "s.authenticated and !s.closing",
         "s.in_flight_bytes <= 4194304 - bytes",
         "bytes > 0 and bytes <= s.frame_max",
         "bytes > 0 and bytes <= s.in_flight_bytes",
@@ -94,6 +96,8 @@ fn channel_contract(source: &str) -> Result<(), &'static str> {
         "critical mtd (ChannelActor c) reserve_delivery_tag(): int",
         "critical mtd (ChannelActor c) reserve_publish_seq(): int",
         "s.next_delivery_tag = s.next_delivery_tag + 1;",
+        "let bool activated : false;",
+        "if s.activated and !s.closing",
         "s.next_publish_seq = s.next_publish_seq + 1;",
         "s.next_delivery_tag < 9223372036854775807",
         "s.next_publish_seq < 9223372036854775807",
@@ -177,4 +181,29 @@ fn pure_atto_handshake_predicates_do_not_grant_runtime_authority() {
     for banned in ["network.listen", "socket.", "state.write", "spawn ", "Authenticator", "password"] {
         assert!(!PURE.contains(banned), "pure source contains unsafe capability: {banned}");
     }
+}
+
+#[test]
+fn source_guard_rejects_pre_auth_connection_and_pre_activation_channel_use() {
+    let untrusted_connection =
+        CONNECTION.replacen("s.authenticated and !s.closing", "!s.closing", 1);
+    assert!(connection_contract(&untrusted_connection).is_err(),
+        "connection credit must require runtime-issued authentication");
+
+    let untrusted_channel =
+        CHANNEL.replacen("if s.activated and !s.closing", "if !s.closing", 1);
+    assert!(channel_contract(&untrusted_channel).is_err(),
+        "channel counters must require runtime activation");
+
+    let spoofed_conn = CONNECTION.replacen(
+        "let bool authenticated : false;",
+        "let bool authenticated : true;", 1);
+    assert!(connection_contract(&spoofed_conn).is_err(),
+        "sealed connection authentication must start false");
+
+    let spoofed_chan = CHANNEL.replacen(
+        "let bool activated : false;",
+        "let bool activated : true;", 1);
+    assert!(channel_contract(&spoofed_chan).is_err(),
+        "sealed channel activation must start false");
 }

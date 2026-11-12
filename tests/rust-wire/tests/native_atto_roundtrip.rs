@@ -16,6 +16,8 @@ use std::time::{Duration, Instant};
 const SOURCE: &str = include_str!("../../../src/main.atto");
 const BOOTSTRAP_PROBE_SOURCE: &str =
     include_str!("../../../examples/native-namespace-return-only.atto");
+const SCALAR_CRITICAL_SOURCE: &str =
+    include_str!("../../../examples/native-namespace-critical-scalar.atto");
 const BIND: &str = "127.0.0.1:15679";
 const QUEUE: &str = "native.roundtrip";
 
@@ -204,6 +206,19 @@ fn namespaced_return_only_probe_is_not_mistaken_for_a_broker() {
     ));
     assert!(!BOOTSTRAP_PROBE_SOURCE.contains("network.listen_async"));
     assert!(!BOOTSTRAP_PROBE_SOURCE.contains("state.write"));
+}
+
+#[test]
+fn critical_scalar_actor_fixture_is_separate_from_broker_runtime() {
+    // This is a source-shape gate, not execution of a native AMQP broker.
+    assert_eq!(SCALAR_CRITICAL_SOURCE.lines().next(), Some("use namespace foo;"));
+    assert!(SCALAR_CRITICAL_SOURCE.contains("define state on actor Probe as"));
+    assert!(SCALAR_CRITICAL_SOURCE.contains("critical mtd (Probe p) add(int delta)"));
+    assert!(SCALAR_CRITICAL_SOURCE.contains(
+        "p.state.count = p.state.count + delta;"
+    ));
+    assert!(SCALAR_CRITICAL_SOURCE.contains("p.add(mail.value);"));
+    assert!(!SCALAR_CRITICAL_SOURCE.contains("network.listen_async"));
 }
 
 #[test]

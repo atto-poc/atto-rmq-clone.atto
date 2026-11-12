@@ -22,6 +22,8 @@ fn isolation_ablation_is_exact_and_nonproduction() {
     assert!(!NO_ACTOR.contains("= spawn AmqpPrefaceProbe()"));
     assert!(!NO_ACTOR.contains("worker.outputs"));
     assert!(!NO_ACTOR.contains("get_done()"));
+    assert!(NO_ACTOR.contains("\npub async routine main()"));
+    assert!(!NO_ACTOR.contains("\\npub async routine main()"));
     assert!(ACTOR.contains("127.0.0.1"));
     assert!(NO_ACTOR.contains("127.0.0.1"));
 }

@@ -14,6 +14,8 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 const SOURCE: &str = include_str!("../../../src/main.atto");
+const BOOTSTRAP_PROBE_SOURCE: &str =
+    include_str!("../../../examples/native-namespace-return-only.atto");
 const BIND: &str = "127.0.0.1:15679";
 const QUEUE: &str = "native.roundtrip";
 
@@ -189,6 +191,19 @@ fn assert_queue_drained(socket: &mut TcpStream) {
     args.push(1); // no_ack, but get-empty cannot consume a message
     send_method(socket, 1, 60, 70, &args);
     expect_method(socket, 1, 60, 72); // basic.get-empty
+}
+
+#[test]
+fn namespaced_return_only_probe_is_not_mistaken_for_a_broker() {
+    // Source-only regression: the separate Java funded carrier executes the
+    // corresponding byte-identical fixture through ActorRuntime.
+    assert_eq!(BOOTSTRAP_PROBE_SOURCE.lines().next(), Some("use namespace foo;"));
+    assert!(BOOTSTRAP_PROBE_SOURCE.contains("declare actor Probe;"));
+    assert!(BOOTSTRAP_PROBE_SOURCE.contains(
+        "external mtd (Probe p) receive(ActorMail<int> mail): void"
+    ));
+    assert!(!BOOTSTRAP_PROBE_SOURCE.contains("network.listen_async"));
+    assert!(!BOOTSTRAP_PROBE_SOURCE.contains("state.write"));
 }
 
 #[test]

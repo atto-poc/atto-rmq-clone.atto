@@ -18,6 +18,8 @@ const BOOTSTRAP_PROBE_SOURCE: &str =
     include_str!("../../../examples/native-namespace-return-only.atto");
 const SCALAR_CRITICAL_SOURCE: &str =
     include_str!("../../../examples/native-namespace-critical-scalar.atto");
+const MULTI_FIELD_CRITICAL_IR_SOURCE: &str =
+    include_str!("../../../examples/native-namespace-critical-ir-multifield.atto");
 const BIND: &str = "127.0.0.1:15679";
 const QUEUE: &str = "native.roundtrip";
 
@@ -219,6 +221,23 @@ fn critical_scalar_actor_fixture_is_separate_from_broker_runtime() {
     ));
     assert!(SCALAR_CRITICAL_SOURCE.contains("p.add(mail.value);"));
     assert!(!SCALAR_CRITICAL_SOURCE.contains("network.listen_async"));
+}
+
+#[test]
+fn multi_field_critical_ir_fixture_is_not_a_running_broker() {
+    // Exact .atto source is independently executed only by the Java
+    // ActorRuntime compiler-internal IR carrier, not as a Graal guest broker.
+    assert_eq!(
+        MULTI_FIELD_CRITICAL_IR_SOURCE.lines().next(),
+        Some("use namespace foo;")
+    );
+    assert!(MULTI_FIELD_CRITICAL_IR_SOURCE.contains("let int received: 0;"));
+    assert!(MULTI_FIELD_CRITICAL_IR_SOURCE.contains("let int budget: 10000;"));
+    assert!(MULTI_FIELD_CRITICAL_IR_SOURCE.contains("critical mtd (Probe p) add(int delta)"));
+    assert!(MULTI_FIELD_CRITICAL_IR_SOURCE.contains("critical mtd (Probe p) debit(int delta)"));
+    assert!(MULTI_FIELD_CRITICAL_IR_SOURCE.contains("p.add(mail.value);"));
+    assert!(MULTI_FIELD_CRITICAL_IR_SOURCE.contains("p.debit(mail.value);"));
+    assert!(!MULTI_FIELD_CRITICAL_IR_SOURCE.contains("network.listen_async"));
 }
 
 #[test]

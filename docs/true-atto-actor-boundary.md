@@ -5,10 +5,16 @@ This source uses the canonical `use namespace`, `declare actor`,
 `critical mtd` plus nonescaping `using state.write`. It does **not**
 substitute a Rust broker, a host-owned state machine, or a legacy inline actor.
 
-- ConnectionActor owns only byte-accounting credit and generation checks.
-  `reserve_frame_credit` and `finish_frame_credit` are bounded, fail
-  closed on quota/underflow and never await or access a host socket inside a
-  critical loan.
+- ConnectionActor owns byte accounting and **single-flight reservation tickets**.
+  `reserve_frame_credit(bytes, expected_generation)` returns a nonzero,
+  monotonic ticket only for a trusted activated generation and no outstanding
+  frame; `finish_frame_credit(bytes, expected_generation, ticket)` clears
+  the matching reservation exactly once. Zero/unactivated generations, wrong
+  sizes, duplicate or stale tickets, and overflow fail closed. These tickets
+  are accounting identifiers, **not authentication capabilities**.
+  There is no await, host socket or I/O operation inside the critical loan.
+  This conservative one-frame limit can be replaced by a bounded actor-owned
+  receipt map once compiler-backed ownership and loan cleanup exist.
 - ChannelActor owns independent, monotonic delivery-tag and publisher-sequence
   counters; integer overflow fails closed. Tags are **not** ACK authority.
   ACK/NACK and publish confirms require a committed queue reservation receipt
@@ -29,3 +35,18 @@ generation fencing, actor-owned heap/stack reclamation, genuine NIO/ActorMail
 pipeline, authenticated handshake, and 1000-message end-to-end ACK results.
 Even the Java draft currently admits only signed-int64 initializers for
 attached state schemas, so typed bool state remains blocked on compiler work.
+
+## Frame ticket hardening (draft, no native broker claim)
+
+The original aggregate `in_flight_bytes` counter could not distinguish an
+authentic asynchronous completion from a duplicate or a release for another
+frame. The current actor-owned `active_frame_ticket` and
+`active_frame_bytes` fields bind exactly one outstanding reservation to
+a strictly increasing ticket and an activation generation. In a future
+implementation, the trusted runtime must inject the generation and retain
+the ticket on the private, owned frame-completion path. Guest-created
+integers must **never** authorize cancellation, ACK or resource release.
+
+A Rust source-shape guard and independent ticket oracle test this
+contract but do not exercise Atto bytecode, parser lowering, native
+I/O, guest supervision, or RabbitMQ delivery acknowledgments.

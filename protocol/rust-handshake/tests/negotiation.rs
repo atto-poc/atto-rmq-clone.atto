@@ -153,7 +153,7 @@ fn overlarge_untrusted_lengths_rejected_before_read() {
 #[test]
 fn negotiate_limits_out_of_range_fails_closed() {
     for (ch, max, hb) in [
-        (0, 131_072, 30),
+        (0u16, 131_072u32, 30u16),
         (33, 131_072, 30),
         (32, 4095, 30),
         (32, 131_073, 30),

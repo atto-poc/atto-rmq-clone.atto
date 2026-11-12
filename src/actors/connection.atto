@@ -16,6 +16,8 @@ define state on actor ConnectionActor as {
     let int channel_count : 0;
     let int in_flight_bytes : 0;
     let int frame_max : 131072;
+    // Only an unforgeable runtime AuthGrant may eventually set this true.
+    let bool authenticated : false;
     let bool closing : false;
 }
 
@@ -34,13 +36,15 @@ external mtd (ConnectionActor c) receive(ActorMail<ConnectionMail> mail): void {
     return;
 }
 
+// Fail closed before an authenticated runtime grant, even if a future compiler
+// accidentally admits guest-facing messages during early activation.
 // Bounded actor-owned accounting. No socket, await or host callback inside
 // this nonescaping critical state loan. Actual frame dispatch stays disabled
 // until authenticated runtime-only external ingress is lowered.
 critical mtd (ConnectionActor c) reserve_frame_credit(int bytes): bool {
     let bool admitted = false;
     using state.write(critical |s| -> {
-        if !s.closing and bytes > 0 and bytes <= s.frame_max and
+        if s.authenticated and !s.closing and bytes > 0 and bytes <= s.frame_max and
            s.in_flight_bytes >= 0 and s.in_flight_bytes <= 4194304 - bytes then
             s.in_flight_bytes = s.in_flight_bytes + bytes;
             admitted = true;

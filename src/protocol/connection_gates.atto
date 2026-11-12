@@ -1,0 +1,82 @@
+use namespace protocol;
+
+// Pure AMQP 0-9-1 connection admission predicates, not a broker.
+// The ConnectionActor owns the phase; this file never authenticates a user,
+// stores mutable connection state, or opens network sockets.
+// Phase 1: waiting for validated/authenticated start-ok.
+// Phase 2: waiting for tune-ok.
+// Phase 3: waiting for open.
+// Phase 4: open (post-handshake methods belong to ChannelActor).
+// Phase 5: sealed/closed.
+pub fnc connection_method_allowed(int phase, int channel, int class_id, int method_id): bool {
+  if channel != 0 then
+    return false;
+  fi
+  if class_id != 10 then
+    return false;
+  fi
+  if phase == 1 then
+    if method_id == 11 then
+      return true;
+    fi
+  fi
+  if phase == 2 then
+    if method_id == 31 then
+      return true;
+    fi
+  fi
+  if phase == 3 then
+    if method_id == 40 then
+      return true;
+    fi
+  fi
+  return false;
+}
+
+// These are bounds only. The actual ConnectionActor must check that the
+// offered limits, authenticated identity, vhost and frame payload are valid.
+pub fnc tune_limits_allowed(int channels, int frame_max, int heartbeat): bool {
+  if channels < 1 then
+    return false;
+  fi
+  if channels > 32 then
+    return false;
+  fi
+  if frame_max < 4096 then
+    return false;
+  fi
+  if frame_max > 131072 then
+    return false;
+  fi
+  if heartbeat < 0 then
+    return false;
+  fi
+  if heartbeat > 30 then
+    return false;
+  fi
+  return true;
+}
+
+// The channel-zero connection method is a frame-shape precondition.
+// No guest data-plane action may be derived from this scalar check alone.
+pub fnc connection_method_frame_allowed(int kind, int channel, int payload_size, int frame_max): bool {
+  if kind != 1 then
+    return false;
+  fi
+  if channel != 0 then
+    return false;
+  fi
+  if frame_max < 4096 then
+    return false;
+  fi
+  if frame_max > 131072 then
+    return false;
+  fi
+  if payload_size < 4 then
+    return false;
+  fi
+  if payload_size > frame_max - 8 then
+    return false;
+  fi
+  return true;
+}

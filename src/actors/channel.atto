@@ -14,6 +14,8 @@ define state on actor ChannelActor as {
     let int next_publish_seq : 0;
     let int outstanding_count : 0;
     let int prefetch_count : 0;
+    // Runtime activation/generation witness, never supplied by guest mail.
+    let bool activated : false;
     let bool closing : false;
 }
 
@@ -28,13 +30,15 @@ external mtd (ChannelActor c) receive(ActorMail<ChannelMail> mail): void {
     return;
 }
 
+// Activation stays false until runtime-issued actor context and generation
+// fencing are lowered. Counter reservation is not a publish/ACK capability.
 // Tags are actor-owned monotonic counters. A reserved tag is NOT a completed
 // queue delivery or a valid ACK. Settlement requires a separate, authenticated
 // generation-fenced queue receipt map, which is not yet compiler-lowered.
 critical mtd (ChannelActor c) reserve_delivery_tag(): int {
     let int issued = 0;
     using state.write(critical |s| -> {
-        if !s.closing and s.next_delivery_tag >= 0 and
+        if s.activated and !s.closing and s.next_delivery_tag >= 0 and
            s.next_delivery_tag < 9223372036854775807 then
             s.next_delivery_tag = s.next_delivery_tag + 1;
             issued = s.next_delivery_tag;
@@ -47,7 +51,7 @@ critical mtd (ChannelActor c) reserve_delivery_tag(): int {
 critical mtd (ChannelActor c) reserve_publish_seq(): int {
     let int issued = 0;
     using state.write(critical |s| -> {
-        if !s.closing and s.next_publish_seq >= 0 and
+        if s.activated and !s.closing and s.next_publish_seq >= 0 and
            s.next_publish_seq < 9223372036854775807 then
             s.next_publish_seq = s.next_publish_seq + 1;
             issued = s.next_publish_seq;

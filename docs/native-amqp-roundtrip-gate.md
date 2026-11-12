@@ -12,7 +12,7 @@ the Rust/Go reference behavior must not be reported as native guest parity.
 - The actual compiled-guest acceptance test lives in
   `tests/rust-wire/tests/native_atto_roundtrip.rs`. It sends a real
   AMQP 0-9-1 preface, PLAIN start-ok, tune-ok, open, channel.open,
-  queue.declare, 1,000 binary basic.publish contents, then 1,000
+  queue.declare, one binary publish/get/ACK smoke with an empty-queue barrier, followed by 1,000 binary basic.publish contents, then 1,000
   basic.get + explicit ACK operations. Finally it verifies basic.get-empty.
 - The test remains `#[ignore]` in ordinary Rust/Go CI. It **must fail**
   when pointed at the current `src/main.atto`, which refuses to start.

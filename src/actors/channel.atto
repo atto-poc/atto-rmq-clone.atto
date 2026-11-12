@@ -22,14 +22,45 @@ external mtd (ChannelActor c) init(): void {
 }
 
 external mtd (ChannelActor c) receive(ActorMail<ChannelMail> mail): void {
+    // FAIL CLOSED until runtime issues unforgeable mail/receipt capabilities.
     // Dispatch only after matching connection_generation and owner ActorRef.
     // ACK/NACK must resolve tags through this actor; cross-channel tags fail.
     return;
 }
 
+// Tags are actor-owned monotonic counters. A reserved tag is NOT a completed
+// queue delivery or a valid ACK. Settlement requires a separate, authenticated
+// generation-fenced queue receipt map, which is not yet compiler-lowered.
 critical mtd (ChannelActor c) reserve_delivery_tag(): int {
-    // A production implementation atomically increments the actor-owned tag,
-    // links the queue reservation and records a generation-fenced receipt.
-    // This contract intentionally returns no invented tag before lowering.
-    return 0;
+    let int issued = 0;
+    using state.write(critical |s| -> {
+        if !s.closing and s.next_delivery_tag >= 0 and
+           s.next_delivery_tag < 9223372036854775807 then
+            s.next_delivery_tag = s.next_delivery_tag + 1;
+            issued = s.next_delivery_tag;
+        fi
+    });
+    return issued;
+}
+
+// Publisher confirms have a separate sequence number space from deliveries.
+critical mtd (ChannelActor c) reserve_publish_seq(): int {
+    let int issued = 0;
+    using state.write(critical |s| -> {
+        if !s.closing and s.next_publish_seq >= 0 and
+           s.next_publish_seq < 9223372036854775807 then
+            s.next_publish_seq = s.next_publish_seq + 1;
+            issued = s.next_publish_seq;
+        fi
+    });
+    return issued;
+}
+
+// Closing a channel permanently fences its old incarnation/ActorRef;
+// supervisor cleanup must await quiescent loans and outstanding reservations.
+critical mtd (ChannelActor c) close_channel(): void {
+    using state.write(critical |s| -> {
+        s.closing = true;
+    });
+    return;
 }

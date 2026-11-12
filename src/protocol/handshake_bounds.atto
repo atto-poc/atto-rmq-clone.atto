@@ -1,0 +1,29 @@
+use namespace rmq_protocol;
+
+// Pure AttoLang predicates: no raw host I/O, global mutable state, or
+// authentication authority. The trusted ConnectionActor applies the result.
+define module rmq_handshake_bounds as
+    pub fnc valid_preface(List<int> bytes): bool {
+        if bytes.size != 8 then return false; fi
+        if bytes.get(0) != 65 then return false; fi
+        if bytes.get(1) != 77 then return false; fi
+        if bytes.get(2) != 81 then return false; fi
+        if bytes.get(3) != 80 then return false; fi
+        if bytes.get(4) != 0 then return false; fi
+        if bytes.get(5) != 0 then return false; fi
+        if bytes.get(6) != 9 then return false; fi
+        if bytes.get(7) != 1 then return false; fi
+        return true;
+    }
+    pub fnc frame_payload_allowed(int bytes, int frame_max): bool {
+        if frame_max < 4096 or frame_max > 131072 then return false; fi
+        if bytes < 0 or bytes > frame_max - 8 then return false; fi
+        return true;
+    }
+    pub fnc tune_allowed(int channels, int frame_max, int heartbeat): bool {
+        if channels < 1 or channels > 32 then return false; fi
+        if frame_max < 4096 or frame_max > 131072 then return false; fi
+        if heartbeat < 0 or heartbeat > 30 then return false; fi
+        return true;
+    }
+end

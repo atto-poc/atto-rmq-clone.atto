@@ -26,10 +26,41 @@ external mtd (ConnectionActor c) init(): void {
 
 // Runtime mailbox ingress; a direct invocation is a compile-time error.
 external mtd (ConnectionActor c) receive(ActorMail<ConnectionMail> mail): void {
+    // FAIL CLOSED until nonforgeable AuthGrant and runtime-only external dispatch
+    // are compiler-lowered. Never accept guest-authored bool/enum as auth authority.
     // Check mailbox generation and byte credit before dispatch to ChannelActor.
     // ConnectionMail is a sealed ADT; the guest receives copied immutable frame
     // metadata, or explicitly loaned frozen payload handles, never the socket.
     return;
+}
+
+// Bounded actor-owned accounting. No socket, await or host callback inside
+// this nonescaping critical state loan. Actual frame dispatch stays disabled
+// until authenticated runtime-only external ingress is lowered.
+critical mtd (ConnectionActor c) reserve_frame_credit(int bytes): bool {
+    let bool admitted = false;
+    using state.write(critical |s| -> {
+        if !s.closing and bytes > 0 and bytes <= s.frame_max and
+           s.in_flight_bytes >= 0 and s.in_flight_bytes <= 4194304 - bytes then
+            s.in_flight_bytes = s.in_flight_bytes + bytes;
+            admitted = true;
+        fi
+    });
+    return admitted;
+}
+
+// Async completion must be bound to the SAME actor generation, even if the
+// socket read is cancelled or its carrier has migrated. Never underflow.
+critical mtd (ConnectionActor c) finish_frame_credit(int bytes, int expected_generation): bool {
+    let bool returned = false;
+    using state.write(critical |s| -> {
+        if expected_generation == s.generation and
+           bytes > 0 and bytes <= s.in_flight_bytes then
+            s.in_flight_bytes = s.in_flight_bytes - bytes;
+            returned = true;
+        fi
+    });
+    return returned;
 }
 
 // Only a critical method may modify actor state. No state loan crosses await.

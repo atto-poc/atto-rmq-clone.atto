@@ -73,8 +73,8 @@ fn actor_contract(source: &str, namespace: &str, actor: &str) -> Result<(), &'st
 fn connection_contract(source: &str) -> Result<(), &'static str> {
     actor_contract(source, "rmq_transport", "ConnectionActor")?;
     for invariant in [
-        "reserve_frame_credit(int bytes): bool",
-        "finish_frame_credit(int bytes, int expected_generation): bool",
+        "critical mtd (ConnectionActor c) reserve_frame_credit(int bytes): bool",
+        "critical mtd (ConnectionActor c) finish_frame_credit(int bytes, int expected_generation): bool",
         "expected_generation == s.generation",
         "s.in_flight_bytes <= 4194304 - bytes",
         "bytes > 0 and bytes <= s.frame_max",
@@ -91,13 +91,13 @@ fn connection_contract(source: &str) -> Result<(), &'static str> {
 fn channel_contract(source: &str) -> Result<(), &'static str> {
     actor_contract(source, "rmq_transport", "ChannelActor")?;
     for invariant in [
-        "reserve_delivery_tag(): int",
-        "reserve_publish_seq(): int",
+        "critical mtd (ChannelActor c) reserve_delivery_tag(): int",
+        "critical mtd (ChannelActor c) reserve_publish_seq(): int",
         "s.next_delivery_tag = s.next_delivery_tag + 1;",
         "s.next_publish_seq = s.next_publish_seq + 1;",
         "s.next_delivery_tag < 9223372036854775807",
         "s.next_publish_seq < 9223372036854775807",
-        "close_channel(): void",
+        "critical mtd (ChannelActor c) close_channel(): void",
         "s.closing = true;",
         "NOT a completed",
     ] {

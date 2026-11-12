@@ -20,6 +20,8 @@ const SCALAR_CRITICAL_SOURCE: &str =
     include_str!("../../../examples/native-namespace-critical-scalar.atto");
 const MULTI_FIELD_CRITICAL_IR_SOURCE: &str =
     include_str!("../../../examples/native-namespace-critical-ir-multifield.atto");
+const UNLEASED_SOURCE_SPAWN: &str =
+    include_str!("../../../examples/native-namespace-unleased-source-spawn.atto");
 const BIND: &str = "127.0.0.1:15679";
 const QUEUE: &str = "native.roundtrip";
 
@@ -238,6 +240,25 @@ fn multi_field_critical_ir_fixture_is_not_a_running_broker() {
     assert!(MULTI_FIELD_CRITICAL_IR_SOURCE.contains("p.add(mail.value);"));
     assert!(MULTI_FIELD_CRITICAL_IR_SOURCE.contains("p.debit(mail.value);"));
     assert!(!MULTI_FIELD_CRITICAL_IR_SOURCE.contains("network.listen_async"));
+}
+
+#[test]
+fn unleased_source_spawn_compiler_fixture_is_not_a_native_broker() {
+    // This exact .atto file executes only under the *restricted* Java
+    // checked source-spawn compiler, not as an AMQP ConnectionActor.
+    assert_eq!(UNLEASED_SOURCE_SPAWN.lines().next(), Some("use namespace foo;"));
+    assert!(UNLEASED_SOURCE_SPAWN.contains("declare actor Meter;"));
+    assert!(UNLEASED_SOURCE_SPAWN.contains("const a = spawn Meter();"));
+    assert!(UNLEASED_SOURCE_SPAWN.contains("const b = spawn Meter();"));
+    assert!(UNLEASED_SOURCE_SPAWN.contains(
+        "for (let i = 0; i < 1000; i = i + 1) do"
+    ));
+    assert!(UNLEASED_SOURCE_SPAWN.contains("a.send(1);"));
+    assert!(UNLEASED_SOURCE_SPAWN.contains("b.send(7);"));
+    assert!(UNLEASED_SOURCE_SPAWN.contains("critical mtd (Meter p) add(int delta)"));
+    assert!(UNLEASED_SOURCE_SPAWN.contains("return 42;"));
+    assert!(!UNLEASED_SOURCE_SPAWN.contains("network.listen_async"));
+    assert!(!UNLEASED_SOURCE_SPAWN.contains("ConnectionActor"));
 }
 
 #[test]

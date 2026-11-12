@@ -155,6 +155,7 @@ impl Connection {
         let size = u32::from_be_bytes(header[3..7].try_into().expect("header bound")) as usize;
         if !matches!(kind, 1 | 2 | 3 | 8)
             || size > self.limits.frame_max - 8
+            || (matches!(kind, 2 | 3) && channel == 0)
             || (kind == 8 && (channel != 0 || size != 0))
         {
             return Err(io::Error::new(
@@ -181,6 +182,7 @@ impl Connection {
         for f in frames {
             if !matches!(f.kind, 1 | 2 | 3 | 8)
                 || f.payload.len() > self.limits.frame_max - 8
+                || (matches!(f.kind, 2 | 3) && f.channel == 0)
                 || (f.kind == 8 && (f.channel != 0 || !f.payload.is_empty()))
             {
                 return Err(io::Error::new(

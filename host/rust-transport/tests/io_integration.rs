@@ -192,3 +192,40 @@ fn rejects_bad_outgoing_frame_atomically() {
         "partial write before validation"
     );
 }
+
+#[test]
+fn rejects_amqp_content_frames_on_reserved_connection_channel_zero() {
+    // AMQP class/method frames may use channel zero for connection methods;
+    // content-header and content-body frames may NEVER use channel zero.
+    for kind in [2u8, 3u8] {
+        let listener = listener(1);
+        let mut peer = connect(&listener);
+        let mut session = listener
+            .accept_until(Instant::now() + Duration::from_secs(1))
+            .unwrap()
+            .unwrap();
+        peer.write_all(&frame(kind, 0, b"forbidden")).unwrap();
+        let err = session.read_frame().unwrap_err();
+        assert_eq!(err.kind(), std::io::ErrorKind::InvalidData);
+    }
+
+    // Outgoing validation must reject the full sequence before emitting bytes.
+    let listener = listener(1);
+    let mut peer = connect(&listener);
+    peer.set_read_timeout(Some(Duration::from_millis(150))).unwrap();
+    let mut session = listener
+        .accept_until(Instant::now() + Duration::from_secs(1))
+        .unwrap()
+        .unwrap();
+    for kind in [2u8, 3u8] {
+        let err = session
+            .send_frames(&[
+                Frame { kind: 1, channel: 0, payload: vec![0, 10, 0, 40] },
+                Frame { kind, channel: 0, payload: b"not-allowed".to_vec() },
+            ])
+            .unwrap_err();
+        assert_eq!(err.kind(), std::io::ErrorKind::InvalidInput);
+    }
+    let mut single = [0u8; 1];
+    assert!(peer.read(&mut single).is_err(), "invalid outgoing batch leaked bytes");
+}

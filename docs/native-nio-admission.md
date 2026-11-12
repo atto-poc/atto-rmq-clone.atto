@@ -1,11 +1,13 @@
 # Atto native NIO guest acceptance smoke — separately gated
 
-> **Revision after namespace-header merge:** The historical compiler-backed
-> receipts below attest the old source blob `c68b33eb...`, **not** the current
-> `examples/native-async-nio-amqp-preface.atto` source, which now begins with
-> `use namespace examples;`. Fresh exact-blob compilation remains required.
-> The full native AMQP round-trip admission contract is in
-> [native-amqp-roundtrip-gate.md](native-amqp-roundtrip-gate.md).
+> **Updated 2026-11-11:** The historical receipts below attest the old guest
+> blob `c68b33eb...`. A fresh [exact-blob compiler-backed run #43124848591](https://github.com/voxletra/voxletra-e2e/actions/runs/43124848591)
+> executed the new namespaced blob `b7efa20ae6a690ba191b71312e1b585d9dd4b5fc`
+> with a **patched** Java parser: 4/4 JUnit tests passed, including 1 real
+> Atto guest/Rust-client preface test and 3 parser cases. The earlier unpatched
+> compiler failed at line 1; Java mainline and out-of-line namespace actor
+> runtime are still NOT_VERIFIED. See
+> [native-amqp-roundtrip-gate.md](native-amqp-roundtrip-gate.md) for full-broker admission.
 
 This repository now has a **one-connection binary echo fixture** in `examples/native-async-nio-actor-echo.atto` and a Rust client integration test in `tests/rust-wire/tests/native_atto_guest.rs`. It was transcribed from the compiler's real guest test shape in [Java PR #2894](https://github.com/ores-truffle-oreslang/oreslang-source.java/pull/2894), which uses `network.listen_async`, `listener.accept_async`, `socket.read_bytes_async` and `socket.write_bytes_async` on NIO2 Futures.
 

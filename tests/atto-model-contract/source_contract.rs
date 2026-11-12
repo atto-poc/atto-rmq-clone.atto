@@ -73,18 +73,28 @@ fn actor_contract(source: &str, namespace: &str, actor: &str) -> Result<(), &'st
 fn connection_contract(source: &str) -> Result<(), &'static str> {
     actor_contract(source, "rmq_transport", "ConnectionActor")?;
     for invariant in [
-        "critical mtd (ConnectionActor c) reserve_frame_credit(int bytes): bool",
-        "critical mtd (ConnectionActor c) finish_frame_credit(int bytes, int expected_generation): bool",
+        "critical mtd (ConnectionActor c) reserve_frame_credit(int bytes, int expected_generation): int",
+        "critical mtd (ConnectionActor c) finish_frame_credit(int bytes, int expected_generation, int ticket): bool",
+        "expected_generation > 0",
         "expected_generation == s.generation",
-        "s.in_flight_bytes <= 4194304 - bytes",
+        "s.active_frame_ticket == 0",
+        "s.active_frame_bytes == 0",
+        "s.in_flight_bytes == 0",
+        "s.next_frame_ticket < 9223372036854775807",
         "bytes > 0 and bytes <= s.frame_max",
-        "bytes > 0 and bytes <= s.in_flight_bytes",
+        "ticket == s.active_frame_ticket",
+        "bytes == s.active_frame_bytes",
+        "s.active_frame_ticket = 0;",
+        "s.active_frame_bytes = 0;",
         "s.closing = true;",
         "FAIL CLOSED until",
     ] {
         if !source.contains(invariant) {
             return Err("missing generation, budget or authentication fence");
         }
+    }
+    if source.matches("expected_generation == s.generation").count() != 2 {
+        return Err("reserve and return must both fence trusted actor generation");
     }
     Ok(())
 }
@@ -148,9 +158,16 @@ fn source_guard_rejects_omitted_credit_or_generation_fence() {
     let unsafe_generation =
         CONNECTION.replacen("expected_generation == s.generation", "true", 1);
     assert!(connection_contract(&unsafe_generation).is_err());
-    let unsafe_limit =
-        CONNECTION.replacen("s.in_flight_bytes <= 4194304 - bytes", "true", 1);
+    let unsafe_limit = CONNECTION.replacen("s.active_frame_ticket == 0", "true", 1);
     assert!(connection_contract(&unsafe_limit).is_err());
+    let unsafe_ticket = CONNECTION.replacen("ticket == s.active_frame_ticket", "true", 1);
+    assert!(connection_contract(&unsafe_ticket).is_err());
+    let unsafe_size = CONNECTION.replacen("bytes == s.active_frame_bytes", "true", 1);
+    assert!(connection_contract(&unsafe_size).is_err());
+    let unsafe_overflow = CONNECTION.replacen(
+        "s.next_frame_ticket < 9223372036854775807", "true", 1
+    );
+    assert!(connection_contract(&unsafe_overflow).is_err());
 }
 
 #[test]
@@ -177,4 +194,55 @@ fn pure_atto_handshake_predicates_do_not_grant_runtime_authority() {
     for banned in ["network.listen", "socket.", "state.write", "spawn ", "Authenticator", "password"] {
         assert!(!PURE.contains(banned), "pure source contains unsafe capability: {banned}");
     }
+}
+
+
+/// Independent Rust accounting *oracle*, NOT compiled or executed Atto code.
+/// The native actor is still fail-closed; this only locks down expected
+/// duplicate, stale-generation and single-flight lease semantics.
+#[test]
+fn independent_single_flight_ticket_oracle_rejects_stale_duplicate_and_wrong_size() {
+    #[derive(Default)]
+    struct Lease { generation: i64, next: i64, active: i64, bytes: i64 }
+    impl Lease {
+        fn reserve(&mut self, bytes: i64, generation: i64) -> i64 {
+            if generation <= 0 || generation != self.generation || self.active != 0
+                || self.bytes != 0 || bytes <= 0 || bytes > 131072
+                || self.next < 0 || self.next == i64::MAX
+            { return 0; }
+            self.next += 1;
+            self.active = self.next;
+            self.bytes = bytes;
+            self.active
+        }
+        fn complete(&mut self, ticket: i64, bytes: i64, generation: i64) -> bool {
+            if generation <= 0 || generation != self.generation
+                || ticket <= 0 || ticket != self.active
+                || bytes <= 0 || bytes != self.bytes
+            { return false; }
+            self.active = 0;
+            self.bytes = 0;
+            true
+        }
+    }
+    let mut lease = Lease::default();
+    assert_eq!(lease.reserve(64, 0), 0); // unactivated actor
+    lease.generation = 7; // trusted activation is simulated, not guest execution
+    assert_eq!(lease.reserve(0, 7), 0);
+    assert_eq!(lease.reserve(131073, 7), 0);
+    assert_eq!(lease.reserve(64, 6), 0);
+    let first = lease.reserve(64, 7);
+    assert_eq!(first, 1);
+    assert_eq!(lease.reserve(32, 7), 0); // single flight
+    assert!(!lease.complete(first, 65, 7)); // wrong frame size
+    assert!(!lease.complete(first + 1, 64, 7)); // forged ticket
+    assert!(!lease.complete(first, 64, 8)); // other incarnation
+    assert!(lease.complete(first, 64, 7));
+    assert!(!lease.complete(first, 64, 7)); // duplicate completion
+    let second = lease.reserve(1, 7);
+    assert_eq!(second, first + 1);
+    assert!(!lease.complete(first, 1, 7)); // stale ticket cannot release new frame
+    assert!(lease.complete(second, 1, 7));
+    lease.next = i64::MAX;
+    assert_eq!(lease.reserve(1, 7), 0); // no ticket wrap/reuse
 }

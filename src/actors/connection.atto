@@ -7,6 +7,17 @@ use namespace rmq_transport;
 
 declare actor ConnectionActor;
 
+
+// Closed nominal actor-mail ADT: symbols carry typed immutable scalar
+ // metadata, never a socket capability, authentication witness or loan.
+ // A parser and compiler must exhaustively check all three variants.
+define enum ConnectionMail as
+    FrameCreditRequested(int bytes);
+    FrameCreditCompleted(int bytes, int expected_generation);
+    CloseRequested;
+end
+
+
 // ConnectionActor owns the one TCP capability lease, not raw socket pointers.
 // Network I/O is performed by a bounded host capability and awaited off-carrier.
 // Its child ChannelActors are referenced using generation-fenced ActorRef ids.
@@ -28,11 +39,21 @@ external mtd (ConnectionActor c) init(): void {
 
 // Runtime mailbox ingress; a direct invocation is a compile-time error.
 external mtd (ConnectionActor c) receive(ActorMail<ConnectionMail> mail): void {
-    // FAIL CLOSED until nonforgeable AuthGrant and runtime-only external dispatch
-    // are compiler-lowered. Never accept guest-authored bool/enum as auth authority.
-    // Check mailbox generation and byte credit before dispatch to ChannelActor.
-    // ConnectionMail is a sealed ADT; the guest receives copied immutable frame
-    // metadata, or explicitly loaned frozen payload handles, never the socket.
+    // Runtime-only ingress with nominal, exhaustive variant checking.
+    // No variant grants AuthGrant. Unauthenticated credit requests stay
+    // rejected by the sealed critical state. Close is safe and idempotent.
+    // The runtime must check ActorId/generation before entering this body.
+    match mail.value over
+        on ConnectionMail.FrameCreditRequested as (bytes) -> {
+            c.send(c.reserve_frame_credit(bytes));
+        }
+        on ConnectionMail.FrameCreditCompleted as (bytes, expected_generation) -> {
+            c.send(c.finish_frame_credit(bytes, expected_generation));
+        }
+        on ConnectionMail.CloseRequested as () -> {
+            c.set_closing();
+        }
+    end
     return;
 }
 

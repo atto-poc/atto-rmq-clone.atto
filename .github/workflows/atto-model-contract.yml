@@ -25,6 +25,10 @@ jobs:
           rustc --edition=2021 --test -D warnings \
             tests/atto-model-contract/source_contract.rs -o "$RUNNER_TEMP/atto-actor-contract"
           "$RUNNER_TEMP/atto-actor-contract" --nocapture
+          rustc --edition=2021 --test -D warnings \
+            tests/atto-model-contract/typed_mail_contract.rs -o "$RUNNER_TEMP/atto-typed-mail-contract"
+          "$RUNNER_TEMP/atto-typed-mail-contract" --nocapture
+          echo "ATTO_TYPED_MAIL_NOMINAL_NEGATIVE_MUTATIONS=EXECUTED"
           echo "ATTO_SOURCE_OWNERSHIP_NEGATIVE_MUTATIONS=EXECUTED"
       - name: Scope of evidence
         shell: bash

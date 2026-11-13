@@ -1,6 +1,7 @@
 // AttoRMQ native guest entry: fail closed until the broker listener API is wired.
 // This source file is not evidence of a functional AMQP listener.
 pub fnc main(): int {
-  stdio.println("AttoRMQ native listener is not yet implemented; refusing to start.");
+  // No synchronous console I/O on the prospective native guest path.
+  // The actual AMQP actor listener is not implemented; fail closed.
   return 2;
 }

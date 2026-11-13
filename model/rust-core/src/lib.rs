@@ -100,7 +100,9 @@ impl ClassicQueue {
     pub fn outstanding_for(&self, channel: Channel) -> usize {
         // The delivery key is (Channel, tag): use the ordered channel range
         // rather than scanning unrelated clients on the hot prefetch path.
-        self.unacked.range((channel, 0)..=(channel, u64::MAX)).count()
+        self.unacked
+            .range((channel, 0)..=(channel, u64::MAX))
+            .count()
     }
     pub fn publish(&mut self, payload: Vec<u8>) -> Result<u64, QueueError> {
         if payload.len() > MAX_MESSAGE_BYTES

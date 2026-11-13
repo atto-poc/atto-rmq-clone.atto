@@ -1,0 +1,302 @@
+name: Router PR72 plus Java PR3007 exact-tree mutation suite
+on:
+  push:
+    branches:
+      - ci/router-pr72-pr3007-mutation-20261113-atto-poc
+permissions:
+  contents: read
+jobs:
+  exact-router-native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - name: Checkout only the private funded carrier
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Setup pinned Temurin JDK 21
+        uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - name: Verify exact private Router source tree and Java overlay manifests
+        shell: bash
+        run: |
+          set -euo pipefail
+          router=mirror/router-next-wave/pr74-new
+          test "$(git rev-parse HEAD)" = "${{ github.sha }}"
+          test -z "$(git status --porcelain)"
+          test "$(git rev-parse "HEAD:$router")" = c3645e77dd6f5d926f7200141b31857747db3a78
+          test "$(git hash-object "$router/src/http_routing.atto")" = ab4df5462efd9ee2ff09fdce98c91eb1c287fbd1
+          test "$(cat "$router/SOURCE_REF")" = e6098659c2e1641564bb5835b4dbb92a6a00b1a8
+          overlay=mirror/java-pr3007-overlay
+          test -s "$overlay/manifest/changed.tsv"
+          test -s "$overlay/manifest/removed.txt"
+          while IFS=$'\t' read -r file mode sha; do
+            test -n "$file" && test -n "$sha"
+            test "$(git hash-object "$overlay/changed/$file")" = "$sha"
+            case "$mode" in 100644|100755) ;; *) exit 65;; esac
+          done < "$overlay/manifest/changed.tsv"
+          echo "ROUTER_SOURCE_HEAD=21bce104d0f95fc8d3e5724453dc770753be0a76"
+          echo "ROUTER_SOURCE_TREE=c3645e77dd6f5d926f7200141b31857747db3a78"
+          echo "JAVA_CANDIDATE_HEAD=98ae066a4b5e9cbf4f7aa89a5cf98851b38f65b1"
+          echo "JAVA_CANDIDATE_TREE=d74cab5e72cd8a7a8a019fb09085624647844c61"
+          echo ROUTER_AND_JAVA_OVERLAY_SOURCE_IDENTITIES_VERIFIED
+      - name: Reconstruct exact Java PR3007 candidate tree from local mirror
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/java3007"
+          python3 -B scripts/reconstruct_original_sparse.py \
+            --kind java \
+            --manifest mirror/atto-exact-provenance/java-original-entries.tsv \
+            --input mirror/atto-java-source \
+            --output "$RUNNER_TEMP/java3007/source"
+          dir="$RUNNER_TEMP/java3007/source"
+          test "$(git -C "$dir" rev-parse HEAD)" = e6098659c2e1641564bb5835b4dbb92a6a00b1a8
+          test "$(git -C "$dir" rev-parse HEAD^{tree})" = a7a26692f672967c36aa8e9c10ca79367597ed71
+          while IFS= read -r file; do
+            test -n "$file"
+            git -C "$dir" ls-files --error-unmatch -- "$file" >/dev/null
+            rm -f "$dir/$file"
+            git -C "$dir" update-index --force-remove -- "$file"
+          done < mirror/java-pr3007-overlay/manifest/removed.txt
+          while IFS=$'\t' read -r file mode sha; do
+            test -n "$file"
+            mkdir -p "$(dirname "$dir/$file")"
+            cp "mirror/java-pr3007-overlay/changed/$file" "$dir/$file"
+            case "$mode" in
+              100755) chmod +x "$dir/$file" ;;
+              100644) chmod -x "$dir/$file" ;;
+              *) exit 65 ;;
+            esac
+            test "$(git -C "$dir" hash-object -w "$dir/$file")" = "$sha"
+            git -C "$dir" update-index --add --cacheinfo "$mode,$sha,$file"
+          done < mirror/java-pr3007-overlay/manifest/changed.tsv
+          test "$(git -C "$dir" write-tree --missing-ok)" = d74cab5e72cd8a7a8a019fb09085624647844c61
+          for name in SourceTaskContextTest AsyncAwaitLanguageTest; do
+            case "$name" in
+              SourceTaskContextTest) sha=84d3c333669ef6ba44acb526cbf7239dc7bd1320 ;;
+              AsyncAwaitLanguageTest) sha=2ea62437755111c669a50f4422bfbb70b98c3cba ;;
+            esac
+            rel="src/test/java/dev/oreslang/$name.java"
+            mkdir -p "$(dirname "$dir/$rel")"
+            cp "mirror/java-pr3007-overlay/extra-tests/$rel" "$dir/$rel"
+            test "$(git -C "$dir" hash-object "$dir/$rel")" = "$sha"
+          done
+          test "$(git -C "$dir" write-tree --missing-ok)" = d74cab5e72cd8a7a8a019fb09085624647844c61
+          echo JAVA_PR3007_EXACT_TREE_RECONSTRUCTION_PASS
+      - name: Execute focused Java trampoline and neighboring JUnit tests
+        shell: bash
+        timeout-minutes: 30
+        working-directory: ${{ runner.temp }}/java3007/source
+        run: |
+          set -euo pipefail
+          mvn -B -ntp -Dtest=SourceImmediateCallbackTrampolineTest,SourceTaskContextTest,AsyncAwaitLanguageTest,SourceLoopSoftPreemptionTest test
+          echo JAVA_PR3007_FOCUSED_JUNIT_PASS
+      - name: Build compiler classpath and execute Router host contracts
+        shell: bash
+        timeout-minutes: 10
+        run: |
+          set -euo pipefail
+          java_dir="$RUNNER_TEMP/java3007/source"
+          router=mirror/router-next-wave/pr74-new
+          mvn -B -ntp -f "$java_dir/pom.xml" \
+            org.apache.maven.plugins:maven-dependency-plugin:3.6.1:build-classpath \
+            -Dmdep.outputFile="$java_dir/target/classpath.txt"
+          test -s "$java_dir/target/classpath.txt"
+          while IFS= read -r -d '' script; do bash -n "$script"; done < <(find "$router/scripts" -type f -name '*.sh' -print0)
+          bash "$router/scripts/test-runner.sh"
+          python3 -B "$router/scripts/test-backend-checker.py" -v
+          echo ROUTER_HOST_RUNNER_AND_BACKEND_CONTRACTS_PASS
+      - name: Run exact Router baseline plus 48 fresh JVMs and all guest goldens
+        shell: bash
+        timeout-minutes: 25
+        run: |
+          set -euo pipefail
+          java_dir="$RUNNER_TEMP/java3007/source"
+          router="$GITHUB_WORKSPACE/mirror/router-next-wave/pr74-new"
+          cp_classpath="$java_dir/target/classes:$(cat "$java_dir/target/classpath.txt")"
+          cd "$router"
+          java_args=(--enable-native-access=ALL-UNNAMED -Dpolyglot.engine.WarnInterpreterOnly=false -cp "$cp_classpath" dev.oreslang.launcher.OresMain)
+          timeout 30s java "${java_args[@]}" --check --platform=server tests/router_semantics.atto
+          timeout 30s java "${java_args[@]}" --platform=server tests/router_semantics.atto > "$RUNNER_TEMP/router-baseline.stdout"
+          diff -u tests/expected.txt "$RUNNER_TEMP/router-baseline.stdout"
+          for i in $(seq 1 48); do
+            if timeout --signal=TERM --kill-after=5s 30s java "${java_args[@]}" \
+              --platform=server tests/router_semantics.atto \
+              > "$RUNNER_TEMP/router-baseline.stdout" 2> "$RUNNER_TEMP/router-baseline.stderr"; then
+              :
+            else
+              code=$?
+              echo "FRESH_JVM_BASELINE_FAILED iteration=$i exit=$code" >&2
+              tail -n 65 "$RUNNER_TEMP/router-baseline.stderr" >&2
+              exit 1
+            fi
+            diff -u tests/expected.txt "$RUNNER_TEMP/router-baseline.stdout"
+            if grep -Fq StackOverflowError "$RUNNER_TEMP/router-baseline.stderr"; then
+              echo "STACK_OVERFLOW despite zero exit on iteration $i" >&2
+              tail -n 65 "$RUNNER_TEMP/router-baseline.stderr" >&2
+              exit 1
+            fi
+            echo "ROUTER_BASELINE_FRESH_JVM_${i}_PASS"
+          done
+          for fixture in tests/guest_*.atto; do
+            test -f "$fixture"
+            golden="${fixture%.atto}.expected"
+            test -f "$golden" && test ! -L "$fixture" && test ! -L "$golden"
+            timeout 30s java "${java_args[@]}" --check --platform=server "$fixture"
+            timeout 30s java "${java_args[@]}" --platform=server "$fixture" > "$RUNNER_TEMP/router-guest.stdout"
+            diff -u "$golden" "$RUNNER_TEMP/router-guest.stdout"
+            echo "ROUTER_GUEST_$(basename "$fixture")_PASS"
+          done
+          echo ROUTER_48_FRESH_JVMS_AND_ALL_NATIVE_GUEST_GOLDENS_PASS
+      - name: Negative mutation controls for method, dot, witness and 405/OPTIONS metadata guards
+        shell: bash
+        timeout-minutes: 15
+        run: |
+          set -euo pipefail
+          java_dir="$RUNNER_TEMP/java3007/source"
+          router="$GITHUB_WORKSPACE/mirror/router-next-wave/pr74-new"
+          cp_classpath="$java_dir/target/classes:$(cat "$java_dir/target/classpath.txt")"
+          java_args=(--enable-native-access=ALL-UNNAMED -Dpolyglot.engine.WarnInterpreterOnly=false -cp "$cp_classpath" dev.oreslang.launcher.OresMain)
+          src="$router/src/http_routing.atto"
+          original="$RUNNER_TEMP/http-routing.original.atto"
+          cp "$src" "$original"
+          run_negative() {
+            fixture="$1"
+            golden="$2"
+            output="$3"
+            diffout="$4"
+            timeout 30s java "${java_args[@]}" --check --platform=server "$fixture"
+            timeout 30s java "${java_args[@]}" --platform=server "$fixture" > "$output"
+            if diff -u "$golden" "$output" > "$diffout"; then
+              echo "FAIL: mutation escaped guest golden: $fixture" >&2
+              exit 1
+            fi
+            grep -q '^+false' "$diffout" || { cat "$diffout"; exit 1; }
+          }
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path("mirror/router-next-wave/pr74-new/src/http_routing.atto")
+          s=p.read_text()
+          needle='      if !self.canonical_method(method_value); then\n        return Err("HTTP method must be a canonical uppercase HTTP token");\n      fi\n'
+          assert s.count(needle)==1
+          p.write_text(s.replace(needle,'',1))
+          PY
+          run_negative "$router/tests/guest_method_tokens.atto" "$router/tests/guest_method_tokens.expected" "$RUNNER_TEMP/method.out" "$RUNNER_TEMP/method.diff"
+          cp "$original" "$src"
+          echo METHOD_GUARD_REMOVAL_DETECTED
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path("mirror/router-next-wave/pr74-new/src/http_routing.atto")
+          s=p.read_text()
+          needle='      if segment == "." || segment == ".."; then\n        return Err("decoded dot segment rejected");\n      fi\n'
+          assert s.count(needle)==1
+          p.write_text(s.replace(needle,'',1))
+          PY
+          run_negative "$router/tests/guest_decoded_dot_segments.atto" "$router/tests/guest_decoded_dot_segments.expected" "$RUNNER_TEMP/dot.out" "$RUNNER_TEMP/dot.diff"
+          cp "$original" "$src"
+          echo DOT_GUARD_REMOVAL_DETECTED
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path("mirror/router-next-wave/pr74-new/src/http_routing.atto")
+          s=p.read_text()
+          needle='      if !decision.from_generation(rt borrow self.generation_witness); then\n        return -1;\n      fi\n'
+          assert s.count(needle)==1
+          p.write_text(s.replace(needle,'',1))
+          PY
+          run_negative "$router/tests/guest_generation_witness.atto" "$router/tests/guest_generation_witness.expected" "$RUNNER_TEMP/witness.out" "$RUNNER_TEMP/witness.diff"
+          cp "$original" "$src"
+          echo WITNESS_GATE_REMOVAL_DETECTED
+          cat > "$router/tests/guest_405_metadata_guard.atto" <<'ATTO'
+          import module http_routing from "../src/http_routing";
+          pub routine main() -> void {
+            val route = http_routing.path("/items/{id}", arr[
+              http_routing.literal("items"), http_routing.param("id")
+            ]);
+            val builder = http_routing.builder();
+            stdio.println(builder.get(rt borrow route, 77).is_ok());
+            val router = builder.build();
+            val denied = router.resolve("POST", http_routing.request_path(arr["items", "42"]));
+            stdio.println(denied.is_method_not_allowed());
+            stdio.println(router.capture_one(rt borrow denied, "id").is_none());
+            stdio.println(router.allow_count(rt borrow denied) == 0);
+            stdio.println(router.allow_method_at(rt borrow denied, 0).is_none());
+            val options = router.resolve("OPTIONS", http_routing.request_path(arr["items", "42"]));
+            stdio.println(options.is_automatic_options());
+            stdio.println(router.capture_one(rt borrow options, "id").is_none());
+            stdio.println(router.allow_count(rt borrow options) == 0);
+            stdio.println(router.allow_method_at(rt borrow options, 0).is_none());
+            return;
+          }
+          ATTO
+          printf 'true\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\n' > "$router/tests/guest_405_metadata_guard.expected"
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path("mirror/router-next-wave/pr74-new/src/http_routing.atto")
+          s=p.read_text()
+          for kind in ("2","3"):
+            old=f'''        {kind},
+        endpoint_index,
+        -1,
+        -1,
+        -1,
+        -1,
+        "",
+        endpoint.template(),
+        false,
+          '''
+            new=f'''        {kind},
+        endpoint_index,
+        0,
+        123,
+        456,
+        789,
+        "evil",
+        endpoint.template(),
+        true,
+          '''
+            assert s.count(old)==1, (kind,s.count(old))
+            s=s.replace(old,new,1)
+          p.write_text(s)
+          PY
+          timeout 30s java "${java_args[@]}" --check --platform=server "$router/tests/guest_405_metadata_guard.atto"
+          timeout 30s java "${java_args[@]}" --platform=server "$router/tests/guest_405_metadata_guard.atto" > "$RUNNER_TEMP/metadata-with-guard.out"
+          diff -u "$router/tests/guest_405_metadata_guard.expected" "$RUNNER_TEMP/metadata-with-guard.out"
+          cp "$original" "$src"
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path("mirror/router-next-wave/pr74-new/src/http_routing.atto")
+          s=p.read_text()
+          needle='''      elif decision.kind == 2 || decision.kind == 3; then
+        // 405 and automatic-OPTIONS metadata consistency guard intentionally removed.
+        if decision.target_index != -1 || decision.handler_id != -1
+          || decision.pipeline_id != -1 || decision.contract_id != -1
+          || decision.operation_id != "" || decision.suppress_body; then
+          return -1;
+        fi
+'''
+          assert s.count(needle)==1, s.count(needle)
+          p.write_text(s.replace(needle,'      elif decision.kind == 2 || decision.kind == 3; then\n        // negative mutation: guard omitted\n        val int guard_mutation_probe = 0;\n',1))
+          PY
+          run_negative "$router/tests/guest_405_metadata_guard.atto" "$router/tests/guest_405_metadata_guard.expected" "$RUNNER_TEMP/metadata-without-guard.out" "$RUNNER_TEMP/metadata-without-guard.diff"
+          cp "$original" "$src"
+          rm -f "$router/tests/guest_405_metadata_guard.atto" "$router/tests/guest_405_metadata_guard.expected"
+          test "$(git hash-object "$src")" = ab4df5462efd9ee2ff09fdce98c91eb1c287fbd1
+          test -z "$(git status --porcelain)"
+          echo CONTRADICTORY_405_OPTIONS_METADATA_REJECTED_AND_GUARD_MUTATION_DETECTED
+      - name: Preserve exact evidence boundaries
+        if: always()
+        shell: bash
+        run: |
+          echo "Carrier: atto-poc/atto-rmq-clone.atto private mirror" >> "$GITHUB_STEP_SUMMARY"
+          echo "Carrier commit: ${{ github.sha }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "Router source: ores-truffle-oreslang/oreslang-http-routing#72 @ 21bce104d0f95fc8d3e5724453dc770753be0a76" >> "$GITHUB_STEP_SUMMARY"
+          echo "Router full Git tree: c3645e77dd6f5d926f7200141b31857747db3a78" >> "$GITHUB_STEP_SUMMARY"
+          echo "Java candidate: ores-truffle-oreslang/oreslang-source.java#3007 @ 98ae066a4b5e9cbf4f7aa89a5cf98851b38f65b1, tree d74cab5e72cd8a7a8a019fb09085624647844c61" >> "$GITHUB_STEP_SUMMARY"
+          echo "The Java candidate is a draft and 210 commits behind Java main; this run is compatibility evidence only, not a production pin or actor-isolation proof." >> "$GITHUB_STEP_SUMMARY"
+          echo "No cross-org checkout token, PAT, secret or source repository checkout was used." >> "$GITHUB_STEP_SUMMARY"
+          echo "Actor-only stack quotas, sibling survival, cancellation/epoch revocation and cross-isolate authority remain unproven." >> "$GITHUB_STEP_SUMMARY"

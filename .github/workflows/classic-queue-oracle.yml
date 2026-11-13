@@ -3,6 +3,7 @@ on:
   pull_request:
     paths:
       - 'model/rust-core/**'
+      - 'reference/java/**'
       - 'src/actors/exchange.atto'
       - 'src/actors/classic_queue.atto'
       - 'src/queues/**'
@@ -30,3 +31,29 @@ jobs:
           echo 'EXECUTED: Rust deterministic model only'
           echo 'NOT_EXECUTED: Atto Java/LLVM guest queue and exchange actors'
           echo 'NOT_IMPLEMENTED: AMQP native guest IO, durable queue WAL, and Raft'
+
+  java-classic-queue:
+    name: Independent Java classic queue model (no Atto guest)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Compile independent Java ownership/settlement reference
+        run: |
+          set -euo pipefail
+          echo "SOURCE_SHA=$(git rev-parse HEAD)"
+          mkdir -p build/rmq-java-reference
+          javac --release 21 -Xlint:all -d build/rmq-java-reference \
+            reference/java/ClassicQueueReference.java \
+            reference/java/ClassicQueueReferenceTest.java
+      - name: Execute Java reference model tests
+        run: |
+          java -ea -cp build/rmq-java-reference ClassicQueueReferenceTest
+          echo 'EVIDENCE_SCOPE=JAVA_CLASSIC_QUEUE_MODEL_ONLY'
+          echo 'ATTO_GUEST=NOT_EXECUTED'

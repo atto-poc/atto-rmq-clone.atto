@@ -33,6 +33,10 @@ The **experimental preface-only** Atto guest at `examples/native-async-nio-amqp-
 
 This is **not a working RabbitMQ broker**: no `start-ok` authentication, `tune/open`, channels, publish/consume/ACK, persistent classic queues or replicated quorum queues have executed in Atto. [Evidence and next gates](docs/native-nio-admission.md).
 
+## Independent Java/Rust queue models (NOT an AMQP Java broker)
+
+The Rust classic queue oracle now queries indexed per-channel credit and delivery tag ranges. The new Java `reference/java/ClassicQueueReference.java` separately models bounded FIFO, per-channel credit, ACK/NACK, close/requeue, incarnation fencing, and ownership copies. CI runs both test suites, including many-client tests. Neither implementation is a persistent or networked classic-queue broker; the Go reference continues to provide the AMQP TCP test target.
+
 ## Independent Rust TCP compatibility tests
 
 The reference server is written in Go solely as a temporary, loopback-only wire implementation. **Rust is the independent black-box protocol test client** (no Python, no external crates), and both Rust tests and the existing Go race tests run in CI.

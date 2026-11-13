@@ -44,8 +44,8 @@ public final class ClassicQueueTrace {
         }
         for (long i = 0; i < 32; i++) {
             var delivery = q.reserve(channel(1001), 0, false);
-            ok(delivery != null && delivery.message().id() == 2 + i * 2,
-                    "redelivery ascending by original publication ID");
+            ok(delivery != null && delivery.message().id() == 64 - i * 2,
+                    "individually requeued deliveries are newest first");
             ok(delivery.message().redelivered(), "requeue flag preserved");
             event(6, delivery.message().id());
             event(7, delivery.tag());

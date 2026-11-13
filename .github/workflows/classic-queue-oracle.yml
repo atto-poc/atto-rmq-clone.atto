@@ -69,3 +69,33 @@ jobs:
           java -ea -cp build/rmq-java-reference ClassicQueueReferenceTest
           echo 'EVIDENCE_SCOPE=JAVA_CLASSIC_QUEUE_MODEL_ONLY'
           echo 'ATTO_GUEST=NOT_EXECUTED'
+
+  cross-language-queue-trace:
+    name: Compare exact-head Rust and Java classic queue trace
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: Assert exact source PR head
+        env:
+          EXPECTED_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Execute independent language traces and compare exact observations
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p build/rmq-trace-java
+          javac --release 21 -d build/rmq-trace-java reference/java/ClassicQueueReference.java reference/java/ClassicQueueTrace.java
+          rust="$(cargo run --quiet --offline --manifest-path model/rust-core/Cargo.toml --bin classic_queue_trace)"
+          java="$(java -ea -cp build/rmq-trace-java ClassicQueueTrace)"
+          echo "RUST: $rust"
+          echo "JAVA: $java"
+          test "$rust" = "$java"
+          echo 'RUST_JAVA_QUEUE_MODEL_TRACE=PASS ATTO_GUEST=NOT_EXECUTED'

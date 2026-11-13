@@ -6,10 +6,9 @@ use std::time::{Duration, Instant};
 
 #[test]
 fn insecure_reference_denies_hostnames_wildcards_and_public_interfaces() {
-    let Some(bin) = std::env::var_os("ATTO_RMQ_REFERENCE_BIN") else {
-        eprintln!("reference executable not configured: CI provides ATTO_RMQ_REFERENCE_BIN");
-        return;
-    };
+    let bin = std::env::var_os("ATTO_RMQ_REFERENCE_BIN").expect(
+        "ATTO_RMQ_REFERENCE_BIN is required; security tests must not silently skip",
+    );
     for address in [
         "localhost:0",
         "LOCALHOST:0",

@@ -56,11 +56,17 @@ fn main() {
             .reserve(channel(1001), 0, false)
             .expect("redelivery")
             .expect("requeued ready");
-        assert_eq!(delivery.message.id, 2 + i * 2);
+        // Independent NACKs each push to the front; newest-requeued is first.
+        assert_eq!(delivery.message.id, 64 - i * 2);
         assert!(delivery.message.redelivered);
         event(&mut hash, &mut events, 6, delivery.message.id);
         event(&mut hash, &mut events, 7, delivery.tag);
-        event(&mut hash, &mut events, 8, u64::from(delivery.message.redelivered));
+        event(
+            &mut hash,
+            &mut events,
+            8,
+            u64::from(delivery.message.redelivered),
+        );
     }
     let count = q
         .settle(channel(1001), 0, true, Settlement::Ack)

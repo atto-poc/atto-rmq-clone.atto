@@ -3,7 +3,12 @@
 use atto_rmq_classic_model::{Channel, ClassicQueue, QueueError, Settlement};
 
 fn channel(id: u64) -> Channel {
-    Channel { connection_epoch: 1, connection: id, number: 1, incarnation: 1 }
+    Channel {
+        connection_epoch: 1,
+        connection: id,
+        number: 1,
+        incarnation: 1,
+    }
 }
 
 #[test]
@@ -28,7 +33,10 @@ fn many_clients_have_independent_credit_and_settlement_ranges() {
     }
     for client in clients.iter().skip(1).step_by(2) {
         assert_eq!(q.outstanding_for(*client), 1);
-        assert_eq!(q.settle(*client, 1, false, Settlement::Reject { requeue: true }), Ok(1));
+        assert_eq!(
+            q.settle(*client, 1, false, Settlement::Reject { requeue: true }),
+            Ok(1)
+        );
     }
     assert_eq!(q.unsettled(), 0);
     assert_eq!(q.ready(), 384);
@@ -45,9 +53,15 @@ fn channel_close_and_reopen_cannot_consume_or_settle_old_delivery_tags() {
     let first = q.reserve(old, 1, false).unwrap().unwrap();
     let second = q.reserve(other, 1, false).unwrap().unwrap();
     assert_eq!(q.close_channel(old), Ok(1));
-    assert_eq!(q.settle(old, first.tag, false, Settlement::Ack), Err(QueueError::ClosedChannel));
+    assert_eq!(
+        q.settle(old, first.tag, false, Settlement::Ack),
+        Err(QueueError::ClosedChannel)
+    );
     assert_eq!(q.outstanding_for(other), 1);
-    let reopened = Channel { incarnation: 2, ..old };
+    let reopened = Channel {
+        incarnation: 2,
+        ..old
+    };
     let redelivery = q.reserve(reopened, 1, false).unwrap().unwrap();
     assert_eq!(redelivery.message.id, first.message.id);
     assert!(redelivery.message.redelivered);

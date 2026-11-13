@@ -80,10 +80,11 @@ public final class ClassicQueueReferenceTest {
         fails(() -> q.publish(new byte[0]), ClassicQueueReference.Error.QUOTA_EXCEEDED);
         ok(q.reserve(ch(1, 1), 0, true) != null, "automatic ACK consumes ready");
         ok(q.chargedBytes() == 2, "noack returns charged bytes");
-        ok(q.reserve(ch(1, 1), 0, false) != null, "manual ACK unacked");
+        var manual = q.reserve(ch(1, 1), 0, false);
+        ok(manual != null, "manual ACK unacked");
         fails(() -> q.settle(ch(2, 1), 1, false, ClassicQueueReference.Settlement.ACK),
                 ClassicQueueReference.Error.UNKNOWN_DELIVERY);
-        ok(q.settle(ch(1, 1), 1, false, ClassicQueueReference.Settlement.ACK) == 1,
+        ok(q.settle(ch(1, 1), manual.tag(), false, ClassicQueueReference.Settlement.ACK) == 1,
                 "manual ACK resolves");
         q.assertInvariants();
     }

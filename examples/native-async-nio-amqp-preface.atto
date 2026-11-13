@@ -20,14 +20,27 @@ pub async routine main(): void {
   let mut List<int> header = [];
   for let attempt = 0; attempt < 8; attempt++ do
     if header.size < 8; do
-      val fragment = await socket.read_bytes_async(8 - header.size);
+      val int remaining = 8 - header.size;
+      val fragment = await socket.read_bytes_async(remaining);
+      // Refuse a completion exceeding the remaining canonical AMQP preface.
+      if fragment.size > remaining; do
+        await socket.close_async();
+        await listener.close_async();
+        return;
+      fi
       if fragment.size == 0; do
         await socket.close_async();
         await listener.close_async();
         return;
       fi
       for let j = 0; j < fragment.size; j++ do
-        header.add(fragment.get(j));
+        val int octet = fragment.get(j);
+        if octet < 0 || octet > 255; do
+          await socket.close_async();
+          await listener.close_async();
+          return;
+        fi
+        header.add(octet);
       done
     fi
   done

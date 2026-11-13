@@ -27,6 +27,7 @@ jobs:
         run: go vet ./...
       - name: Validate three-backend admission harness (SOURCE ONLY; native NOT_EXECUTED)
         shell: bash
+        working-directory: .
         run: |
           set -euo pipefail
           bash -n ci/run-three-backend-actor-guest.sh

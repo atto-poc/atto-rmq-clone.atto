@@ -1,0 +1,44 @@
+name: Exact-tree Atto actor trace v2 provenance and concurrency audit
+on:
+  push:
+    branches: [ci/audit-atto-trace-v2-20261114]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  exact-source-audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Assert source head's entire Git tree and no altered source file
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "${{ github.sha }}"
+          test "$(git rev-parse HEAD:exact-atto-platform)" = 'ba0873915730ba3f2ae324e93b908e2dc49a3fe9'
+          test "$(git ls-tree -r HEAD:exact-atto-platform | wc -l)" -eq 73
+          echo 'SOURCE_REPO=atto-lang/atto-platform-conformance'
+          echo 'SOURCE_HEAD=393a8ebb2e483fa1c7d1b0d9d2cf283b25cdf2df'
+          echo 'FULL_SOURCE_TREE_SHA=ba0873915730ba3f2ae324e93b908e2dc49a3fe9'
+          echo 'FULL_SOURCE_TREE_EXACT=PASS'
+      - name: Prove no synthetic guest provenance can satisfy host-only tests
+        shell: bash
+        working-directory: exact-atto-platform
+        run: |
+          set -euo pipefail
+          python3 -m py_compile bin/check_actor_trace_v2.py tests/test_actor_trace_v2.py
+          python3 -m unittest discover -s tests -p test_actor_trace_v2.py -v
+          echo 'ACTOR_TRACE_V2_PROVENANCE_AND_CONCURRENCY=PASS'
+          echo 'COMPILED_ATTO_GUEST=NOT_EXECUTED'
+      - name: Run all Python reference/conformance regressions
+        shell: bash
+        working-directory: exact-atto-platform
+        run: |
+          set -euo pipefail
+          python3 -m unittest discover -s tests -p 'test_*.py' -v
+          python3 -B formal/actor_critical_model.py
+          echo 'EXACT_TREE_REFERENCE_CONFORMANCE=PASS'

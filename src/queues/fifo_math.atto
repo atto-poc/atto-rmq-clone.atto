@@ -1,28 +1,38 @@
 use namespace queues;
 
-// Backend-independent scalar guards. This is a subset of a full queue actor.
+// Backend-independent queue admission guards. Both ready and unsettled
+// messages remain charged until ACK/drop; the caller must supply that total.
+// This is a pure predicate, not a substitute for atomic actor-side reservation.
 define module rmq_fifo_math as
-  pub fnc may_publish(int total_messages, int charged_bytes, int payload_bytes): bool {
-    if total_messages < 0 then
+  pub fnc may_publish_with_limits(
+      int total_messages, int charged_bytes, int payload_bytes,
+      int max_messages, int max_bytes, int max_payload_bytes): bool {
+    if total_messages < 0 or charged_bytes < 0 or payload_bytes < 0 then
       return false;
     fi
-    if total_messages >= 10000 then
+    if max_messages < 1 or max_bytes < 1 or max_payload_bytes < 1 then
       return false;
     fi
-    if charged_bytes < 0 then
+    if total_messages >= max_messages then
       return false;
     fi
-    if payload_bytes < 0 then
+    if payload_bytes > max_payload_bytes or payload_bytes > max_bytes then
       return false;
     fi
-    if payload_bytes > 4194304 then
+    if charged_bytes > max_bytes then
       return false;
     fi
-    // Check subtraction before addition to avoid signed integer overflow.
-    if charged_bytes > 16777216 - payload_bytes then
+    // Subtract first: charged_bytes + payload_bytes could overflow a signed int.
+    if charged_bytes > max_bytes - payload_bytes then
       return false;
     fi
     return true;
+  }
+
+  pub fnc may_publish(int total_messages, int charged_bytes, int payload_bytes): bool {
+    return may_publish_with_limits(
+        total_messages, charged_bytes, payload_bytes,
+        10000, 16777216, 4194304);
   }
 
   pub fnc can_deliver(int unsettled_for_channel, int prefetch): bool {

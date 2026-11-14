@@ -1,0 +1,44 @@
+name: SHA-verified LLVM native actor host v2 carrier
+on:
+  push:
+    branches: [ci/atto-native-trace-v2-20261114]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compiled-native-host-probe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+      - name: Verify exact reviewed 15-file native LLVM source subset
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "${{ github.sha }}"
+          test "$(git rev-parse HEAD:llvm-trace-host)" = '1a09c2b8232160250cc2ff11e64d2648b2d22129'
+          test "$(git ls-tree -r HEAD:llvm-trace-host | wc -l)" -eq 15
+          echo 'SOURCE_HEAD=c98810ee22d7dc469016eef02da689c64a651897'
+          echo 'SELECTED_BLOB_SUBTREE=EXACT'
+          echo 'FULL_LLVM_SOURCE_TREE=NOT_MIRRORED'
+      - name: Build actual native HungryCarrier and run repeat v2 receipts
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd llvm-trace-host/native
+          c++ -std=c++20 -O1 -pthread -Wall -Wextra -Wpedantic -Werror \
+            -Isrc/main/cpp \
+            tests/actor_trace_integration.cpp \
+            src/main/cpp/oreslang/runtime/HungryCarrier.cpp \
+            src/main/cpp/oreslang/runtime/ParkingSignal.cpp \
+            -o /tmp/atto-native-v2
+          /tmp/atto-native-v2 | grep -Fx 'PASS native actor ingress and delivery of 24 messages'
+          for i in 1 2 3 4; do
+            /tmp/atto-native-v2 --trace-v2 > "/tmp/native-trace-$i.json"
+            python3 tests/check_actor_trace_v2.py "/tmp/native-trace-$i.json"
+          done
+          echo 'LLVM_NATIVE_HOST_TRACE_V2=PASS'
+          echo 'COMPILED_ATTO_GUEST=NOT_EXECUTED'

@@ -2,7 +2,7 @@
 name: SHA-pinned Atto source.rs trace oracle carrier
 on:
   push:
-    branches: [ci/atto-source-rs-trace-refinement-20261114]
+    branches: [ci/atto-source-trace-hardening-20261114]
   workflow_dispatch:
 permissions:
   contents: read
@@ -15,18 +15,238 @@ jobs:
         with:
           persist-credentials: false
           ref: ${{ github.sha }}
-      - name: Validate mirrored blob identities and run fourteen adversarial trace mutations
+      - name: Validate mirrored blob identities and run 27 adversarial trace mutations
         shell: bash
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "${{ github.sha }}"
-          test "$(git hash-object ci-atto-source-rs/tests/actor-trace-refinement.mjs)" = "8584336efd726a504ff57c787ce0e21f3d45b146"
-          test "$(git hash-object ci-atto-source-rs/tests/actor-trace-refinement.test.mjs)" = "3168e8fb066dadd0ecb630265f7254f1aa056475"
-          node --test ci-atto-source-rs/tests/actor-trace-refinement.test.mjs
+          test "$(git hash-object ci-atto-source-rs/tests/actor-trace-refinement.mjs)" = "a2656cbbe3377ef97fe13727145012d3561177f1"
+          test "$(git hash-object ci-atto-source-rs/tests/actor-trace-refinement.test.mjs)" = "40c50fbf159482c4045d1f611a8238e8c8ad8ba6"
+          node --test ci-atto-source-rs/tests/actor-trace-refinement.test.mjs | tee trace-oracle-evidence.log
+          grep -Eq '^# tests 28
           echo 'ATTO_TRACE_ORACLE=PASS'
           echo 'SOURCE_REPO_FULL_TREE=NOT_MIRRORED'
           echo 'EXACT_TRACE_ORACLE_ONLY=PASS'
-      - name: Check all 22 compiler and fixture blob SHAs against source commit
+      - name: Check all 23 compiler and fixture blob SHAs against source commit
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd ci-atto-source-rs
+          n=0
+          while read -r sha path; do
+            [[ -z "$sha" || "$sha" = \#* ]] && continue
+            test "$(git hash-object "$path")" = "$sha"
+            n=$((n + 1))
+          done < SOURCE_BLOBS.txt
+          test "$n" -eq 23
+          echo "SOURCE_BLOBS_VERIFIED=$n"
+      - name: Build real Atto browser compiler from SHA-verified Rust sources
+        shell: bash
+        run: |
+          set -euo pipefail
+          rustup toolchain install 1.85.1 --profile minimal --target wasm32-unknown-unknown
+          export RUSTUP_TOOLCHAIN=1.85.1
+          cd ci-atto-source-rs
+          cargo test --locked --lib
+          cargo rustc --locked --release --lib --target wasm32-unknown-unknown --crate-type cdylib -- -C link-arg=--max-memory=67108864
+          sha256sum target/wasm32-unknown-unknown/release/atto_compiler.wasm
+      - name: Execute two compiled .atto actor guests and check real host-observed traces
+        shell: bash
+        run: |
+          set -euo pipefail
+          node ci-atto-source-rs/ci/run-actor-guest.mjs | tee compiled-guest-evidence.log
+          grep -Eq '^SOURCE_SUBSET_GUEST_TRACE_PASS actors=3 messages=4 backend=browser-wasm
+          echo 'COMPILED_GUEST=EXECUTED'
+          echo 'BACKEND=browser-wasm'
+          echo 'SOURCE_MIRROR_SCOPE=23_VERIFIED_FILES_NOT_FULL_TREE'
+ trace-oracle-evidence.log
+          grep -Eq '^# pass 28
+          echo 'ATTO_TRACE_ORACLE=PASS'
+          echo 'SOURCE_REPO_FULL_TREE=NOT_MIRRORED'
+          echo 'EXACT_TRACE_ORACLE_ONLY=PASS'
+      - name: Check all 23 compiler and fixture blob SHAs against source commit
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd ci-atto-source-rs
+          n=0
+          while read -r sha path; do
+            [[ -z "$sha" || "$sha" = \#* ]] && continue
+            test "$(git hash-object "$path")" = "$sha"
+            n=$((n + 1))
+          done < SOURCE_BLOBS.txt
+          test "$n" -eq 22
+          echo "SOURCE_BLOBS_VERIFIED=$n"
+      - name: Build real Atto browser compiler from SHA-verified Rust sources
+        shell: bash
+        run: |
+          set -euo pipefail
+          rustup toolchain install 1.85.1 --profile minimal --target wasm32-unknown-unknown
+          export RUSTUP_TOOLCHAIN=1.85.1
+          cd ci-atto-source-rs
+          cargo test --locked --lib
+          cargo rustc --locked --release --lib --target wasm32-unknown-unknown --crate-type cdylib -- -C link-arg=--max-memory=67108864
+          sha256sum target/wasm32-unknown-unknown/release/atto_compiler.wasm
+      - name: Execute two compiled .atto actor guests and check real host-observed traces
+        shell: bash
+        run: |
+          set -euo pipefail
+          node ci-atto-source-rs/ci/run-actor-guest.mjs
+          echo 'COMPILED_GUEST=EXECUTED'
+          echo 'BACKEND=browser-wasm'
+          echo 'SOURCE_MIRROR_SCOPE=22_VERIFIED_FILES_NOT_FULL_TREE'
+ trace-oracle-evidence.log
+          grep -Eq '^# fail 0
+          echo 'ATTO_TRACE_ORACLE=PASS'
+          echo 'SOURCE_REPO_FULL_TREE=NOT_MIRRORED'
+          echo 'EXACT_TRACE_ORACLE_ONLY=PASS'
+      - name: Check all 23 compiler and fixture blob SHAs against source commit
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd ci-atto-source-rs
+          n=0
+          while read -r sha path; do
+            [[ -z "$sha" || "$sha" = \#* ]] && continue
+            test "$(git hash-object "$path")" = "$sha"
+            n=$((n + 1))
+          done < SOURCE_BLOBS.txt
+          test "$n" -eq 22
+          echo "SOURCE_BLOBS_VERIFIED=$n"
+      - name: Build real Atto browser compiler from SHA-verified Rust sources
+        shell: bash
+        run: |
+          set -euo pipefail
+          rustup toolchain install 1.85.1 --profile minimal --target wasm32-unknown-unknown
+          export RUSTUP_TOOLCHAIN=1.85.1
+          cd ci-atto-source-rs
+          cargo test --locked --lib
+          cargo rustc --locked --release --lib --target wasm32-unknown-unknown --crate-type cdylib -- -C link-arg=--max-memory=67108864
+          sha256sum target/wasm32-unknown-unknown/release/atto_compiler.wasm
+      - name: Execute two compiled .atto actor guests and check real host-observed traces
+        shell: bash
+        run: |
+          set -euo pipefail
+          node ci-atto-source-rs/ci/run-actor-guest.mjs
+          echo 'COMPILED_GUEST=EXECUTED'
+          echo 'BACKEND=browser-wasm'
+          echo 'SOURCE_MIRROR_SCOPE=22_VERIFIED_FILES_NOT_FULL_TREE'
+ trace-oracle-evidence.log
+          echo 'ATTO_TRACE_ORACLE=PASS'
+          echo 'SOURCE_REPO_FULL_TREE=NOT_MIRRORED'
+          echo 'EXACT_TRACE_ORACLE_ONLY=PASS'
+      - name: Check all 23 compiler and fixture blob SHAs against source commit
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd ci-atto-source-rs
+          n=0
+          while read -r sha path; do
+            [[ -z "$sha" || "$sha" = \#* ]] && continue
+            test "$(git hash-object "$path")" = "$sha"
+            n=$((n + 1))
+          done < SOURCE_BLOBS.txt
+          test "$n" -eq 22
+          echo "SOURCE_BLOBS_VERIFIED=$n"
+      - name: Build real Atto browser compiler from SHA-verified Rust sources
+        shell: bash
+        run: |
+          set -euo pipefail
+          rustup toolchain install 1.85.1 --profile minimal --target wasm32-unknown-unknown
+          export RUSTUP_TOOLCHAIN=1.85.1
+          cd ci-atto-source-rs
+          cargo test --locked --lib
+          cargo rustc --locked --release --lib --target wasm32-unknown-unknown --crate-type cdylib -- -C link-arg=--max-memory=67108864
+          sha256sum target/wasm32-unknown-unknown/release/atto_compiler.wasm
+      - name: Execute two compiled .atto actor guests and check real host-observed traces
+        shell: bash
+        run: |
+          set -euo pipefail
+          node ci-atto-source-rs/ci/run-actor-guest.mjs
+          echo 'COMPILED_GUEST=EXECUTED'
+          echo 'BACKEND=browser-wasm'
+          echo 'SOURCE_MIRROR_SCOPE=22_VERIFIED_FILES_NOT_FULL_TREE'
+ compiled-guest-evidence.log
+          echo 'COMPILED_GUEST=EXECUTED'
+          echo 'BACKEND=browser-wasm'
+          echo 'SOURCE_MIRROR_SCOPE=23_VERIFIED_FILES_NOT_FULL_TREE'
+ trace-oracle-evidence.log
+          grep -Eq '^# pass 28
+          echo 'ATTO_TRACE_ORACLE=PASS'
+          echo 'SOURCE_REPO_FULL_TREE=NOT_MIRRORED'
+          echo 'EXACT_TRACE_ORACLE_ONLY=PASS'
+      - name: Check all 23 compiler and fixture blob SHAs against source commit
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd ci-atto-source-rs
+          n=0
+          while read -r sha path; do
+            [[ -z "$sha" || "$sha" = \#* ]] && continue
+            test "$(git hash-object "$path")" = "$sha"
+            n=$((n + 1))
+          done < SOURCE_BLOBS.txt
+          test "$n" -eq 22
+          echo "SOURCE_BLOBS_VERIFIED=$n"
+      - name: Build real Atto browser compiler from SHA-verified Rust sources
+        shell: bash
+        run: |
+          set -euo pipefail
+          rustup toolchain install 1.85.1 --profile minimal --target wasm32-unknown-unknown
+          export RUSTUP_TOOLCHAIN=1.85.1
+          cd ci-atto-source-rs
+          cargo test --locked --lib
+          cargo rustc --locked --release --lib --target wasm32-unknown-unknown --crate-type cdylib -- -C link-arg=--max-memory=67108864
+          sha256sum target/wasm32-unknown-unknown/release/atto_compiler.wasm
+      - name: Execute two compiled .atto actor guests and check real host-observed traces
+        shell: bash
+        run: |
+          set -euo pipefail
+          node ci-atto-source-rs/ci/run-actor-guest.mjs
+          echo 'COMPILED_GUEST=EXECUTED'
+          echo 'BACKEND=browser-wasm'
+          echo 'SOURCE_MIRROR_SCOPE=22_VERIFIED_FILES_NOT_FULL_TREE'
+ trace-oracle-evidence.log
+          grep -Eq '^# fail 0
+          echo 'ATTO_TRACE_ORACLE=PASS'
+          echo 'SOURCE_REPO_FULL_TREE=NOT_MIRRORED'
+          echo 'EXACT_TRACE_ORACLE_ONLY=PASS'
+      - name: Check all 23 compiler and fixture blob SHAs against source commit
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd ci-atto-source-rs
+          n=0
+          while read -r sha path; do
+            [[ -z "$sha" || "$sha" = \#* ]] && continue
+            test "$(git hash-object "$path")" = "$sha"
+            n=$((n + 1))
+          done < SOURCE_BLOBS.txt
+          test "$n" -eq 22
+          echo "SOURCE_BLOBS_VERIFIED=$n"
+      - name: Build real Atto browser compiler from SHA-verified Rust sources
+        shell: bash
+        run: |
+          set -euo pipefail
+          rustup toolchain install 1.85.1 --profile minimal --target wasm32-unknown-unknown
+          export RUSTUP_TOOLCHAIN=1.85.1
+          cd ci-atto-source-rs
+          cargo test --locked --lib
+          cargo rustc --locked --release --lib --target wasm32-unknown-unknown --crate-type cdylib -- -C link-arg=--max-memory=67108864
+          sha256sum target/wasm32-unknown-unknown/release/atto_compiler.wasm
+      - name: Execute two compiled .atto actor guests and check real host-observed traces
+        shell: bash
+        run: |
+          set -euo pipefail
+          node ci-atto-source-rs/ci/run-actor-guest.mjs
+          echo 'COMPILED_GUEST=EXECUTED'
+          echo 'BACKEND=browser-wasm'
+          echo 'SOURCE_MIRROR_SCOPE=22_VERIFIED_FILES_NOT_FULL_TREE'
+ trace-oracle-evidence.log
+          echo 'ATTO_TRACE_ORACLE=PASS'
+          echo 'SOURCE_REPO_FULL_TREE=NOT_MIRRORED'
+          echo 'EXACT_TRACE_ORACLE_ONLY=PASS'
+      - name: Check all 23 compiler and fixture blob SHAs against source commit
         shell: bash
         run: |
           set -euo pipefail

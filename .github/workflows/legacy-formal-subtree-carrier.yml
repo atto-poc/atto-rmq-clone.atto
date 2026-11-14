@@ -1,0 +1,90 @@
+# Token-free exact formal-subtree mirror of private legacy conformance.
+# Scope: 33-file formal/ subtree and one exact actor-control test; NOT full 1367-file source repo.
+name: Legacy actor exact-formal-tree TLC and bounded safety
+on:
+  push:
+    branches: [ci/legacy-actor-formal-subtree-20261114]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  exact-formal-reference:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+        working-directory: legacy-source
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+      - name: Verify 33-file formal tree and actor-control test blob
+        working-directory: .
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "${{ github.sha }}"
+          test "$(git rev-parse HEAD:legacy-source/formal)" = '63db8b7ea9ed6833fd41bc2d58d849d05a91fd2e'
+          test "$(git ls-tree -r HEAD:legacy-source/formal | wc -l)" -eq 33
+          test "$(git hash-object legacy-source/tests/test_actor_control_formal.py)" = '6edd59021e74edd381fcc50c887fbd8676b9b88d'
+          echo 'FORMAL_SUBTREE_EXACT=PASS'
+          echo 'SOURCE_HEAD=7f84c0a7859cc4b2e027e6c7abe6e78c7fb224c3'
+          echo 'FULL_LEGACY_SOURCE_TREE=NOT_MIRRORED'
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22.16.0'
+      - name: Execute Python actor CONTROL and critical-scope state exploration
+        run: |
+          set -euo pipefail
+          python3 -m unittest discover -s tests -p test_actor_control_formal.py -v
+          python3 formal/actor_control_model.py --json
+          python3 formal/actor_critical_model.py
+          python3 formal/check_three_guarantees_tla_static.py
+          python3 -m unittest discover -s formal -p test_check_three_guarantees_rt.py -v
+          echo 'FORMAL_PYTHON_EXPLORERS=PASS'
+      - name: Execute independent JavaScript three-guarantees finite explorer
+        run: |
+          set -euo pipefail
+          node --test formal/three-guarantees-bounded.test.mjs
+          echo 'FORMAL_NODE_EXPLORER=PASS'
+      - name: Compile and execute Rust bounded critical-section checker
+        run: |
+          set -euo pipefail
+          rustc --edition=2021 --test formal/safety-interleavings/check.rs -o /tmp/legacy-actor-critical
+          /tmp/legacy-actor-critical --nocapture
+          echo 'FORMAL_RUST_EXPLORER=PASS'
+      - name: TLC prove mailbox and owned Worker requests including negative mutations
+        working-directory: legacy-source/formal
+        run: |
+          set -euo pipefail
+          curl -fL --retry 3 --retry-delay 2 -o tla2tools.jar https://github.com/zactionsz/tla-tools/releases/download/tla2tools-2026.08.11.125311/tla2tools.jar
+          echo 'ab323b79802aedc3203b3f9af37c6aca3ed43f4e0225b36f2aa77b26de46c05f  tla2tools.jar' | sha256sum -c -
+          for model in ActorMailboxSafety OwnedWorkerRequests; do
+            java -Xmx1g -cp tla2tools.jar tlc2.TLC -deadlock -workers 1 -config "$model.cfg" "$model.tla" > "normal-$model.log" 2>&1 || { cat "normal-$model.log"; exit 1; }
+            grep -q 'Model checking completed' "normal-$model.log" || { cat "normal-$model.log"; exit 1; }
+            echo "NORMAL_TLC_PASS model=$model"
+          done
+          for variant in Priority Stale Lost; do
+            case "$variant" in
+              Priority) expected=ControlNeverOvertaken ;;
+              Stale) expected=OnlyCurrentGeneration ;;
+              Lost) expected=Conservation ;;
+            esac
+            if java -Xmx1g -cp tla2tools.jar tlc2.TLC -deadlock -workers 1 -config "ActorMailboxUnsafe$variant.cfg" ActorMailboxSafety.tla > "mutant-$variant.log" 2>&1; then
+              cat "mutant-$variant.log"; exit 1
+            fi
+            grep -q "Invariant $expected is violated" "mutant-$variant.log" || { cat "mutant-$variant.log"; exit 1; }
+            echo "TLC_MUTATION_REJECTED variant=$variant invariant=$expected"
+          done
+          if java -Xmx1g -cp tla2tools.jar tlc2.TLC -deadlock -workers 1 -config OwnedWorkerRequestsUnsafe.cfg OwnedWorkerRequests.tla > worker-unsafe.log 2>&1; then
+            cat worker-unsafe.log; exit 1
+          fi
+          grep -q 'Invariant CompletionRequiresPublication is violated' worker-unsafe.log || { cat worker-unsafe.log; exit 1; }
+          echo 'TLC_MUTATION_REJECTED variant=WorkerPrepublication invariant=CompletionRequiresPublication'
+          echo 'LEGACY_TLC_FORMAL_SUBTREE=PASS'
+      - name: Scope and limitations
+        run: |
+          echo 'FORMAL_SUBTREE_HOST_ONLY=PASS'
+          echo 'COMPILERS_AND_GUESTS=NOT_EXECUTED'
+          echo 'SOURCE_FULL_TREE=NOT_MIRRORED'

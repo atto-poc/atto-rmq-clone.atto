@@ -259,7 +259,6 @@ fn closed_channel_reuse_cannot_steal_requeued_messages_or_reset_tags() {
     q.assert_invariants();
 }
 
-
 #[test]
 fn configurable_limits_allow_exact_byte_boundary_and_count_empty_messages() {
     // Independent Rust reference only; this does not execute the Atto predicate.
@@ -272,7 +271,8 @@ fn configurable_limits_allow_exact_byte_boundary_and_count_empty_messages() {
     let a = q.reserve(ch(1, 1, 1), 0, false).unwrap().unwrap();
     assert_eq!(a.message.payload, b"abcd");
     assert_eq!(q.publish(b"x".to_vec()), Err(QueueError::QuotaExceeded));
-    q.settle(ch(1, 1, 1), a.tag, false, Settlement::Ack).unwrap();
+    q.settle(ch(1, 1, 1), a.tag, false, Settlement::Ack)
+        .unwrap();
     assert_eq!(q.publish(b"x".to_vec()).unwrap(), 3);
     q.assert_invariants();
 }

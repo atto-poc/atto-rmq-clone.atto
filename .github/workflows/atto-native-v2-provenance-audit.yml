@@ -1,0 +1,55 @@
+name: SHA-pinned real LLVM native actor v2 provenance audit
+on:
+  push:
+    branches: [ci/audit-native-actor-v2-20261114]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  llvm-host-probe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Prove selected source blob tree and checked-out carrier identity
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "${{ github.sha }}"
+          test "$(git rev-parse HEAD:exact-native-host-slice)" = '4216db676c41700b1f6cef758e3fcdb44cdbb475'
+          test "$(git ls-tree -r HEAD:exact-native-host-slice | wc -l)" -eq 15
+          echo 'SOURCE_HEAD=efe913d870a54a7b2ea3863debfa1631b6258cc2'
+          echo 'FIFTEEN_SOURCE_BLOBS=EXACT'
+          echo 'FULL_LLVM_TREE=NOT_MIRRORED'
+      - name: Compile strict native actor host and enforce non-promotable traces
+        run: |
+          set -euo pipefail
+          cd exact-native-host-slice/native
+          c++ -std=c++20 -O1 -pthread -Wall -Wextra -Wpedantic -Werror \
+            -Isrc/main/cpp tests/actor_trace_integration.cpp \
+            src/main/cpp/oreslang/runtime/HungryCarrier.cpp \
+            src/main/cpp/oreslang/runtime/ParkingSignal.cpp \
+            -o /tmp/atto-audit-carrier
+          /tmp/atto-audit-carrier | grep -Fx 'PASS native actor ingress and delivery of 24 messages'
+          for i in 1 2 3 4; do
+            /tmp/atto-audit-carrier --trace-v2 > "/tmp/atto-host-$i.json"
+            python3 tests/check_actor_trace_v2.py \
+              --require-backend llvm --require-subject runtime_host \
+              --require-emission reconstructed_after_quiescence \
+              --min-admitted 24 "/tmp/atto-host-$i.json"
+            if python3 tests/check_actor_trace_v2.py \
+              --require-subject compiled_atto_guest "/tmp/atto-host-$i.json"; then
+              echo 'INVALID_COMPILED_GUEST_PROMOTION' >&2
+              exit 1
+            fi
+            if python3 tests/check_actor_trace_v2.py \
+              --require-parallel-receives "/tmp/atto-host-$i.json"; then
+              echo 'INVALID_PARALLEL_RECEIVER_CLAIM' >&2
+              exit 1
+            fi
+          done
+          echo 'ACTUAL_NATIVE_CARRIER=EXECUTED'
+          echo 'LLVM_HOST_TRACE_V2_PROVENANCE=PASS'
+          echo 'COMPILED_ATTO_GUEST=NOT_EXECUTED'

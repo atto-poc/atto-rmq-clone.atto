@@ -1,0 +1,41 @@
+name: Exact-tree Atto trace v2 concurrent verifier carrier
+on:
+  push:
+    branches: [ci/actor-trace-v2-two-trees-20261114]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  exact-contract-and-model:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Verify exact original source trees and shared contract blob identity
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "${{ github.sha }}"
+          test "$(git rev-parse HEAD:exact-atto-common-source)" = '95cbd25b6c169b09a136f95b3ccf88dd5772fbb1'
+          test "$(git rev-parse HEAD:exact-atto-platform-conformance)" = 'f1d766e7a29f223801d35e02a74b24d93a99dd57'
+          test "$(git hash-object exact-atto-common-source/contracts/actor-trace-v2.json)" = "$(git hash-object exact-atto-platform-conformance/contracts/actor-trace-v2.json)"
+          echo 'DUAL_FULL_SOURCE_TREES_MATCH=PASS'
+          echo 'CROSS_ORG_TOKENS=NONE'
+      - name: Shared actor trace v2 contract tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd exact-atto-common-source
+          python3 -m unittest discover -s tests -p test_actor_trace_v2_contract.py -v
+          echo 'ATTO_ACTOR_TRACE_CONTRACT=PASS'
+      - name: Full concurrent refinement verifier and negative mutation tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd exact-atto-platform-conformance
+          python3 -m unittest discover -s tests -p test_actor_trace_v2.py -v
+          echo 'ATTO_ACTOR_TRACE_CONCURRENT_MODEL=PASS'
+          echo 'COMPILED_ATTO_GUESTS=NOT_EXECUTED'

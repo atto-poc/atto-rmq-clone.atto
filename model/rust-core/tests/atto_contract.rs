@@ -22,6 +22,12 @@ fn pure_scalar_guards_remain_in_canonical_guest_files() {
     assert!(FIFO.starts_with("use namespace queues;\n"));
     assert!(DELIVERY.starts_with("use namespace queues;\n"));
     assert!(FIFO.contains("pub fnc may_publish("));
+    assert!(FIFO.contains("pub fnc may_publish_with_limits("));
+    assert!(FIFO.contains("total_messages >= max_messages"));
+    assert!(FIFO.contains("payload_bytes > max_payload_bytes"));
+    assert!(FIFO.contains("charged_bytes > max_bytes - payload_bytes"));
+    assert!(FIFO.contains("10000, 16777216, 4194304"));
+
     assert!(FIFO.contains("pub fnc can_deliver("));
     assert!(DELIVERY.contains("pub fnc same_channel("));
     assert!(QUEUE.contains("using state.write(critical |"));

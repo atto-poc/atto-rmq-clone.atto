@@ -1,0 +1,64 @@
+# No-secret full Git-tree mirror. The subtree must equal Atto source tree SHA.
+name: Exact-tree Atto actor conformance and TLC carrier
+on:
+  push:
+    branches: [ci/atto-platform-fulltree-20261114]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  source-tree-conformance:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Prove full 44-file source Git tree identity
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "${{ github.sha }}"
+          actual="$(git rev-parse HEAD:ci-atto-platform-conformance)"
+          expected="78ab91ca00a3619ac11cfea0f97993978a777b2a"
+          test "$actual" = "$expected"
+          test "$(git ls-tree -r HEAD:ci-atto-platform-conformance | wc -l)" -eq 44
+          echo "SOURCE_ORG=atto-lang"
+          echo "SOURCE_REPO=atto-platform-conformance"
+          echo "SOURCE_PR_HEAD=bb099c62b40bb0cdc34b69642afc73c147d2ea7b"
+          echo "SOURCE_TREE_SHA=$actual"
+          echo 'FULL_SOURCE_TREE_MIRROR=PASS'
+      - name: Run complete Python conformance reference suite
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd ci-atto-platform-conformance
+          python3 -m unittest discover -s tests -p 'test_*.py' -v
+          python3 -B formal/actor_critical_model.py
+          python3 -B bin/verify_actor_tenant_receipt.py
+          echo 'PYTHON_CONFORMANCE=PASS'
+          echo 'ATTO_COMPILED_BACKENDS=NOT_EXECUTED'
+      - name: Check exact-tree TLC safety and three falsifiable negative mutants
+        shell: bash
+        working-directory: ci-atto-platform-conformance/formal
+        run: |
+          set -euo pipefail
+          curl -fL --retry 3 --retry-delay 2 -o tla2tools.jar https://github.com/zactionsz/tla-tools/releases/download/tla2tools-2026.08.11.125311/tla2tools.jar
+          echo 'ab323b79802aedc3203b3f9af37c6aca3ed43f4e0225b36f2aa77b26de46c05f  tla2tools.jar' | sha256sum -c -
+          java -Xmx1g -cp tla2tools.jar tlc2.TLC -deadlock -workers 1 -config ActorMailboxSafety.cfg ActorMailboxSafety.tla > normal.log 2>&1
+          grep -q 'Model checking completed' normal.log
+          for case in Priority Stale Lost; do
+            case "$case" in
+              Priority) expected=ControlNeverOvertaken ;;
+              Stale) expected=OnlyCurrentGeneration ;;
+              Lost) expected=Conservation ;;
+            esac
+            if java -Xmx1g -cp tla2tools.jar tlc2.TLC -deadlock -workers 1 -config "ActorMailboxUnsafe${case}.cfg" ActorMailboxSafety.tla > "unsafe-${case}.log" 2>&1; then
+              cat "unsafe-${case}.log"
+              exit 1
+            fi
+            grep -q "Invariant ${expected} is violated" "unsafe-${case}.log" || { cat "unsafe-${case}.log"; exit 1; }
+            echo "MUTATION_REJECTED case=${case}"
+          done
+          echo 'TLC_EXACT_SOURCE_TREE=PASS'

@@ -1,0 +1,83 @@
+# Exact Git tree from private atto-lang/atto-source.rs, no cross-org checkout.
+# This runs real compiler and guest code; no claims for Java/LLVM/.NET/Forge.
+name: Exact-tree Atto compiler and browser-Wasm conformance
+on:
+  push:
+    branches: [ci/atto-source-trace-hardening-20261114]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compiled-wasm-conformance:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    defaults:
+      run:
+        shell: bash
+        working-directory: exact-atto-source-rs
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+      - name: Validate triggering commit and exact source Git tree
+        working-directory: .
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "${{ github.sha }}"
+          actual="$(git rev-parse HEAD:exact-atto-source-rs)"
+          test "$actual" = "329eb1292656997da706ce3983311fd85c953778"
+          test "$(git ls-tree -r HEAD:exact-atto-source-rs | wc -l)" -eq 343
+          echo "ORIGIN_REPO=atto-lang/atto-source.rs"
+          echo "ORIGIN_HEAD_SHA=fa21609800f3cbf7a027e0f3dbf28939089d6c89"
+          echo "ORIGIN_GIT_TREE_SHA=$actual"
+          echo 'FULL_SOURCE_TREE_EXACT=PASS'
+      - name: Install pinned Rust and wasm32 toolchain
+        run: |
+          set -euo pipefail
+          rustup toolchain install 1.85.1 --profile minimal --target wasm32-unknown-unknown
+          rustup default 1.85.1
+          rustc --version
+      - name: Run every source tree Rust compiler and integration test
+        run: |
+          set -euo pipefail
+          cargo test --locked --verbose
+          echo 'RUST_COMPILER_TESTS=PASS'
+      - name: Run all hardened trace-oracle unit and negative tests
+        run: |
+          set -euo pipefail
+          node --test tests/actor-trace-refinement.test.mjs | tee hardened-trace-test.log
+          grep -Fxq '# tests 28' hardened-trace-test.log
+          grep -Fxq '# pass 28' hardened-trace-test.log
+          grep -Fxq '# fail 0' hardened-trace-test.log
+          echo 'TRACE_MUTATION_SUITE=PASS'
+      - name: Build actual native host and browser-Wasm compiler artifact
+        run: |
+          set -euo pipefail
+          cargo build --locked --release --bin attoc
+          cargo rustc --locked --release --lib --target wasm32-unknown-unknown --crate-type cdylib -- -C link-arg=--max-memory=67108864
+          sha256sum target/wasm32-unknown-unknown/release/atto_compiler.wasm
+      - name: Execute complete compiled .atto fixture corpus and native byte parity
+        env:
+          ATTOC: target/release/attoc
+        run: |
+          set -euo pipefail
+          node tests/conformance.mjs | tee compiled-guest-conformance.log
+          grep -q '^COMPILED_WASM_GUEST_TRACE actor_instances=' compiled-guest-conformance.log
+          grep -Eq '^conformance: [1-9][0-9]* passed, 0 failed' compiled-guest-conformance.log
+          echo 'FULL_ATTO_BROWSER_WASM_GUEST_CORPUS=PASS'
+      - name: Check target syntax on actual Wasm compiler
+        run: |
+          set -euo pipefail
+          node tests/target_syntax_wasm.mjs
+          echo 'TARGET_SYNTAX_GUEST=PASS'
+      - name: Real Chromium / Worker browser E2E
+        run: |
+          set -euo pipefail
+          export CHROME_BIN="$(command -v google-chrome || command -v chromium)"
+          node tests/browser-e2e.mjs
+          echo 'BROWSER_WORKER_E2E=PASS'
+      - name: Scope evidence
+        run: |
+          echo 'FULL_TREE_MIRROR_AND_WASM_GUEST=EXECUTED'
+          echo 'JAVA_LLVM_DOTNET_FORGE=NOT_EXECUTED'

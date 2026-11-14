@@ -1,0 +1,24 @@
+# SELECTED SOURCE BLOBS ONLY; not a full source tree mirror.
+# atto-lang/atto-source.rs @ 095191874bacc3d28d491728e5d397cf11ecf4d0
+387853d3838d48e0c89d77fbecfcd41d53fbd4ca  Cargo.lock
+7bcb27474e87c1f05d6f96acf8a6a6c75ac4bcef  Cargo.toml
+7f9a6fd6218361aed668983edf73b7100faf5ec6  src/ast.rs
+443ed2208ffd04f47f4abedaa2622c70b5a06a00  src/bin/attoc.rs
+18c9b7e3e9696bfdd56fa5130f52a9a71a796c43  src/check.rs
+58248b23c28486a220f501f5826b59f3edf88499  src/check/generator_lower.rs
+c568ea9cb79f6f6f05ea722440f7ac2a9cdeeb4f  src/check/generator_lower/liveness.rs
+b9a5b982251315604e90680066bbbbfc49ab1a2a  src/diag.rs
+f223acff454541b1a08e1968ab0f07a4a516910b  src/generator_cfg.rs
+28e20b83c50f3c8926930ec34b567b699371a377  src/generator_frame.rs
+23f8fe950b47627110cf3265b771398bb46213e3  src/lexer.rs
+c2b0e3facec7d12a8a5dccf7401bc8ab48ab0427  src/lib.rs
+6231be661be9b7bb40bd9ed69d4cd60ccc5b9609  src/parser.rs
+b24fdabe911ca1ce48e5a8d9af5572057d9da6ff  src/target_syntax.rs
+ae94ba2232ce26f7da37adcbf77d9ba800f33f63  src/target_typed.rs
+4387f655111e4484d071192b38fdd4f8a39c5683  src/wasm.rs
+bbf30945334f11904783f438343e989e78e08e75  src/wasm/generator_runtime.rs
+8584336efd726a504ff57c787ce0e21f3d45b146  tests/actor-trace-refinement.mjs
+bb99b035af939fc838915f884867569ea7dd936a  tests/conformance.mjs
+96fceae788fd9f445cb63001915a52175e5f8cca  tests/fixtures/pass/60-actor-echo.atto
+e74542ec8ae1157048300a4c06f12032dbaf0e60  tests/fixtures/pass/67-actor-two-instances.atto
+e393c6ebbca019dcd106f3826a1df5c73b4ab1ce  tests/java-double.mjs

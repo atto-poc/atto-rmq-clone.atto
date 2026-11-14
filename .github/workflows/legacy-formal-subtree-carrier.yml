@@ -28,6 +28,8 @@ jobs:
           test "$(git rev-parse HEAD:legacy-source/formal)" = '63db8b7ea9ed6833fd41bc2d58d849d05a91fd2e'
           test "$(git ls-tree -r HEAD:legacy-source/formal | wc -l)" -eq 33
           test "$(git hash-object legacy-source/tests/test_actor_control_formal.py)" = '6edd59021e74edd381fcc50c887fbd8676b9b88d'
+          test "$(git hash-object legacy-source/.github/workflows/actor-critical-model.yml)" = '015a0720f0c70a42d6cc4334c95354a2830a043e'
+          test "$(git hash-object legacy-source/.github/workflows/actor-mailbox-tlc.yml)" = '256a3bc2062d34cf396b58cfc11b8a5415ed0e21'
           echo 'FORMAL_SUBTREE_EXACT=PASS'
           echo 'SOURCE_HEAD=7f84c0a7859cc4b2e027e6c7abe6e78c7fb224c3'
           echo 'FULL_LEGACY_SOURCE_TREE=NOT_MIRRORED'

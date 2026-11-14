@@ -1,0 +1,28 @@
+# Temporary no-token CI carrier for the *trace oracle files only*.
+name: SHA-pinned Atto source.rs trace oracle carrier
+on:
+  push:
+    branches: [ci/atto-source-rs-trace-refinement-20261114]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  oracle-execution:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+      - name: Validate mirrored blob identities and run fourteen adversarial trace mutations
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "${{ github.sha }}"
+          test "$(git hash-object ci-atto-source-rs/tests/actor-trace-refinement.mjs)" = "8584336efd726a504ff57c787ce0e21f3d45b146"
+          test "$(git hash-object ci-atto-source-rs/tests/actor-trace-refinement.test.mjs)" = "3168e8fb066dadd0ecb630265f7254f1aa056475"
+          node --test ci-atto-source-rs/tests/actor-trace-refinement.test.mjs
+          echo 'ATTO_TRACE_ORACLE=PASS'
+          echo 'SOURCE_REPO_FULL_TREE=NOT_MIRRORED'
+          echo 'ACTUAL_COMPILED_GUEST=NOT_EXECUTED'

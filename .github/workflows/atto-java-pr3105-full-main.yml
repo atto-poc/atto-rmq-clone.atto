@@ -17,6 +17,28 @@ jobs:
         with:
           persist-credentials: false
           ref: ${{ github.sha }}
+      - name: Check 2,243-file source manifest reconstruction and reject forged blobs
+        run: |
+          set -euo pipefail
+          test "$(git hash-object ci/verify-atto-java-mirror.py)" = '7b0c082dfc44580fd55b00f73c3201cb3b6369dc'
+          python3 ci/verify-atto-java-mirror.py
+          cp ci/java-pr3105-source-manifest.json "$RUNNER_TEMP/source-manifest-original.json"
+          trap 'cp "$RUNNER_TEMP/source-manifest-original.json" ci/java-pr3105-source-manifest.json' EXIT
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          path = Path("ci/java-pr3105-source-manifest.json")
+          obj = json.loads(path.read_text())
+          obj["source_files"][0]["sha"] = "0" * 40
+          path.write_text(json.dumps(obj))
+          PY
+          if python3 ci/verify-atto-java-mirror.py; then
+            echo 'FORGED_SOURCE_MANIFEST_ACCEPTED' >&2
+            exit 1
+          fi
+          cp "$RUNNER_TEMP/source-manifest-original.json" ci/java-pr3105-source-manifest.json
+          python3 ci/verify-atto-java-mirror.py
+          echo 'FORGED_MANIFEST_NEGATIVE_GATE=PASS'
       - name: Prove exact original source Java compiler, runtime, resource and native trees
         run: |
           set -euo pipefail

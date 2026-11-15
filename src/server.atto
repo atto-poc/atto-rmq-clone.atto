@@ -30,15 +30,15 @@ pub fnc decimal(int value): Bytes {
   let bool started = false;
   let int p = 0;
   loop {
-    if p == powers.size then break; fi
+    do if p == powers.size then break; fi
     val int power = powers.get(p);
     let int digit = 0;
     loop {
-      if n < power then break; fi
+      do if n < power then break; fi
       n = n - power;
       digit = digit + 1;
     }
-    if digit > 0 || started || power == 1 then
+    do if digit > 0 || started || power == 1 then
       digits.add(48 + digit);
       started = true;
     fi

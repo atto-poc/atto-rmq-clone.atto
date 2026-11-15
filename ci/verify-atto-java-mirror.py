@@ -17,7 +17,7 @@ SOURCE_HEAD = "1adff9202b40021ccd5fc8ebdb07321543612709"
 SOURCE_ROOT = "4d05c1c50d7ae274598d4c092279b05c00388a6e"
 SOURCE_MAIN = "82b6cdb36f3e27b5418cba0159fe3fecdfdae801"
 SOURCE_BLOBS = 2243
-HEX = re.compile(r"[0-9a-f]{40}\\Z")
+HEX = re.compile(r"[0-9a-f]{40}\Z")
 
 
 def fail(message: str) -> None:
@@ -76,10 +76,10 @@ def check() -> None:
     output = git("ls-tree", "-r", "-z", "HEAD:java-full-source")
     seen = set()
     matched = 0
-    for item in output.split(b"\\0"):
+    for item in output.split(b"\0"):
         if not item:
             continue
-        meta, raw_name = item.split(b"\\t", 1)
+        meta, raw_name = item.split(b"\t", 1)
         mode, kind, sha = meta.decode("ascii").split(" ")
         name = raw_name.decode("utf-8")
         if name in seen:

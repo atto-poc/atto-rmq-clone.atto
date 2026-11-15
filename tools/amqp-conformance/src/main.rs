@@ -269,6 +269,17 @@ fn run(addr: &str) -> io::Result<Checker> {
     c.check("publish to missing exchange", close_code(&e).map(|x| x.0), Some(404));
     a.send_method(1, 20, 41, &[])?;
 
+    // Content frames on channel 0 are a connection error (vector from #11).
+    let mut z = Connection::open(addr, "guest", "guest")?;
+    let mut header = 60u16.to_be_bytes().to_vec();
+    header.extend(0u16.to_be_bytes());
+    header.extend(7u64.to_be_bytes());
+    header.extend(0u16.to_be_bytes());
+    z.send_frame(amqp_client::FRAME_HEADER, 0, &header)?;
+    let e = z.next_event()?;
+    let code = close_code(&e).map(|x| x.0).unwrap_or(0);
+    c.check("content header on channel 0 closes the connection", matches!(e, Event::Method { class: 10, method: 50, .. }) && code >= 500, true);
+
     // Orderly connection close.
     let closed = a.close().is_ok();
     c.check("connection.close -> close-ok", closed, true);

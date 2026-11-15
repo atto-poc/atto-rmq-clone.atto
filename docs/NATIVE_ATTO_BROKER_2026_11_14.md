@@ -31,7 +31,7 @@ Java/GraalVM backend, `oreslang-source.java` main `239151bcc9`. Runtime: Labs Op
 
 ## Conformance
 
-`tools/amqp-conformance` is a std-only Rust crate: a minimal AMQP client library plus `amqp_conformance`, which runs 37 black-box checks:
+`tools/amqp-conformance` is a std-only Rust crate: a minimal AMQP client library plus `amqp_conformance`, which runs 38 black-box checks:
 
 - the handshake, an unsupported protocol header, and refused credentials;
 - named, server-named and passive-missing queue declares;
@@ -43,12 +43,12 @@ Java/GraalVM backend, `oreslang-source.java` main `239151bcc9`. Runtime: Labs Op
 - publisher confirms (coalesced `multiple` acks accepted), and mandatory returns that are still confirmed;
 - a 300 KB multi-frame body and cross-connection delivery;
 - requeue of unacked messages when a channel closes;
-- purge/delete counts, unknown delivery tag (406), publish to a missing exchange (404), and an orderly connection close.
+- purge/delete counts, content frames on channel 0 (connection error, vector from #11), unknown delivery tag (406), publish to a missing exchange (404), and an orderly connection close.
 
 ```sh
 cargo build --release --offline --manifest-path tools/amqp-conformance/Cargo.toml
-tools/amqp-conformance/target/release/amqp_conformance 127.0.0.1:5672   # RabbitMQ 4.4.0: 37 passed, 0 failed
-tools/amqp-conformance/target/release/amqp_conformance 127.0.0.1:5673   # AttoRMQ:        37 passed, 0 failed
+tools/amqp-conformance/target/release/amqp_conformance 127.0.0.1:5672   # RabbitMQ 4.4.0: 38 passed, 0 failed
+tools/amqp-conformance/target/release/amqp_conformance 127.0.0.1:5673   # AttoRMQ:        38 passed, 0 failed
 ```
 
 RabbitMQ 4 refuses transient non-exclusive queues, so the client declares named queues durable and server-named queues exclusive. Publishes used for counting go through a confirm channel, because RabbitMQ applies publishes asynchronously.

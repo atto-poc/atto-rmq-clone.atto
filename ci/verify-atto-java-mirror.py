@@ -7,6 +7,7 @@ No network, Github tokens, or cross-organization checkout are needed.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 from pathlib import Path
 import re
@@ -70,6 +71,40 @@ def check() -> None:
                 or type(sha) is not str or HEX.fullmatch(sha) is None):
             fail("invalid or duplicate original entry")
         expected[p] = (mode, sha)
+    # Reconstruct Git's canonical root tree from the source-index SHA/mode/path
+    # triples. This prevents forged manifest entries from masquerading as
+    # authoritative merely by preserving source_commit and source_root_tree.
+    directory = {}
+    for name, blob in expected.items():
+        node = directory
+        parts = name.split("/")
+        for component in parts[:-1]:
+            item = node.setdefault(component, {})
+            if not isinstance(item, dict):
+                fail("source manifest file/dir conflict")
+            node = item
+        if parts[-1] in node:
+            fail("source manifest file/dir collision")
+        node[parts[-1]] = blob
+
+    def reconstructed_tree(node):
+        data = bytearray()
+        entries = sorted(node.items(),
+                         key=lambda item: item[0].encode("utf-8") +
+                             (b"/" if isinstance(item[1], dict) else b""))
+        for name, value in entries:
+            if isinstance(value, dict):
+                mode, sha = "40000", reconstructed_tree(value)
+            else:
+                mode, sha = value
+            data.extend(mode.encode("ascii") + b" " + name.encode("utf-8") +
+                        bytes((0,)) + bytes.fromhex(sha))
+        prefix = b"tree " + str(len(data)).encode("ascii") + bytes((0,))
+        return hashlib.sha1(prefix + data).hexdigest()
+
+    if reconstructed_tree(directory) != SOURCE_ROOT:
+        fail("source inventory does not reconstruct pinned root Git tree")
+
     if git("rev-parse", "HEAD:java-full-source/src/main/java").decode().strip() != SOURCE_MAIN:
         fail("entire production Java Git subtree is not exact")
 

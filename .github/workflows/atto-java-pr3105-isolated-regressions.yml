@@ -1,0 +1,106 @@
+name: Java PR3105 isolated actor safety regressions and Z3
+on:
+  push:
+    branches: [ci/atto-java-pr3105-mirror-stage-20261114]
+    paths:
+      - '.github/workflows/atto-java-pr3105-isolated-regressions.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  isolated-actor-lifecycle:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Exact full Git-tree identity
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD:java-full-source)" = b02f59d60fe523334f2dcf0870ce083fb7f9db2a
+          python3 ci/verify-atto-java-mirror.py
+      - uses: actions/setup-java@dded0888837ed1f317902acf8a20df0ad188d165
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+          cache-dependency-path: java-full-source/pom.xml
+      - name: Run each original high-severity actor regression in a fresh JVM
+        working-directory: java-full-source
+        run: |
+          set -euo pipefail
+          classes=(FutureObservationRetentionTest TaskOwnedLeasesTest ActorPublisherScopedObservationTest RuntimeGarbageCollectorTest MutexRuntimeTest SourceTaskCancelTest)
+          errors=0
+          for name in "${classes[@]}"; do
+            echo "::group::ORIGINAL_ACTOR_ISOLATED=$name"
+            if mvn -B -ntp -DreuseForks=false -Dtest="$name" test; then
+              echo "ORIGINAL_ACTOR_ISOLATED_PASS=$name"
+            else
+              echo "ORIGINAL_ACTOR_ISOLATED_FAIL=$name"
+              errors=$((errors + 1))
+            fi
+            echo "::endgroup::"
+          done
+          echo "ORIGINAL_ACTOR_ISOLATED_FAILED_CLASSES=$errors"
+          test "$errors" -eq 0
+      - name: Audit executed original actor JUnit cases
+        if: always()
+        working-directory: java-full-source
+        run: |
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+          classes=['FutureObservationRetentionTest','TaskOwnedLeasesTest','ActorPublisherScopedObservationTest','RuntimeGarbageCollectorTest','MutexRuntimeTest','SourceTaskCancelTest']
+          totals=dict(tests=0,failures=0,errors=0,skipped=0)
+          for cls in classes:
+              path=Path('target/surefire-reports')/('TEST-dev.oreslang.'+('runtime.' if cls!='MutexRuntimeTest' and cls!='SourceTaskCancelTest' else '')+cls+'.xml')
+              assert path.is_file(), 'no executed JUnit XML for '+str(path)
+              root=ET.parse(path).getroot()
+              assert int(root.attrib.get('tests',0))>0, 'vacuous '+cls
+              for k in totals: totals[k]+=int(root.attrib.get(k,0))
+              print('ORIGINAL_ACTOR_ISOLATED_XML='+cls+':'+str({k:root.attrib.get(k,'0') for k in totals}))
+          print('ORIGINAL_ACTOR_ISOLATED_TOTALS='+str(totals))
+          assert all(totals[k]==0 for k in ('failures','errors','skipped')),totals
+          PY
+  original-smt-z3:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Exact full Git-tree identity
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD:java-full-source)" = b02f59d60fe523334f2dcf0870ce083fb7f9db2a
+          python3 ci/verify-atto-java-mirror.py
+      - uses: actions/setup-java@dded0888837ed1f317902acf8a20df0ad188d165
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+          cache-dependency-path: java-full-source/pom.xml
+      - name: Install real Z3 and prove solver available
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y z3
+          z3 --version
+      - name: Execute all original typed scalar SMT JUnit proofs
+        working-directory: java-full-source
+        run: |
+          set -euo pipefail
+          mvn -B -ntp -Dtest=TypedScalarSmtTest test
+          python3 - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          path=Path('target/surefire-reports/TEST-dev.oreslang.compiler.TypedScalarSmtTest.xml')
+          assert path.is_file(),'missing solver test receipt'
+          root=ET.parse(path).getroot()
+          assert int(root.attrib['tests'])>=8,root.attrib
+          assert all(int(root.attrib[k])==0 for k in ('failures','errors','skipped')),root.attrib
+          print('REAL_Z3_TYPED_SCALAR_JUNIT=PASS')
+          PY

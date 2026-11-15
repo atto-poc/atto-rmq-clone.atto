@@ -1,6 +1,46 @@
 use atto_rmq_classic_model::raft_gate::{GateError, MajorityCommitGate};
 
 #[test]
+fn exhaustive_three_voter_election_and_replication_subsets() {
+    for candidate in 1_u8..=3 {
+        for mask in 0_u8..8 {
+            let votes: Vec<u8> = (1_u8..=3)
+                .filter(|voter| mask & (1 << (voter - 1)) != 0)
+                .collect();
+            let mut gate = MajorityCommitGate::new();
+            let expected = votes.len() >= 2 && votes.contains(&candidate);
+            assert_eq!(
+                gate.admit_election(1, candidate, &votes).is_ok(),
+                expected,
+                "candidate={candidate} votes={votes:?}"
+            );
+        }
+    }
+
+    for leader in 1_u8..=3 {
+        let peer = if leader == 3 { 1 } else { leader + 1 };
+        for mask in 0_u8..8 {
+            let mut gate = MajorityCommitGate::new();
+            gate.admit_election(1, leader, &[leader, peer]).unwrap();
+            gate.propose_durable(1, leader).unwrap();
+            let mut follower_count = 0;
+            for voter in 1_u8..=3 {
+                if voter != leader && mask & (1 << (voter - 1)) != 0 {
+                    gate.attest_durable_prefix(1, voter, 1).unwrap();
+                    follower_count += 1;
+                }
+            }
+            let expected_commit = if follower_count >= 1 { 1 } else { 0 };
+            assert_eq!(
+                gate.advance_commit(),
+                expected_commit,
+                "leader={leader} durable_followers_mask={mask:03b}"
+            );
+        }
+    }
+}
+
+#[test]
 fn minority_cannot_commit_even_when_leader_persisted_entry() {
     let mut raft = MajorityCommitGate::new();
     raft.admit_election(1, 1, &[1, 2]).unwrap();

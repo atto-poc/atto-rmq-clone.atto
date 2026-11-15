@@ -8,22 +8,22 @@ define module rmq_durable_gate as
   pub fnc may_commit(int owner_generation, int supplied_generation,
                      bool journal_fsynced, bool manifest_fsynced,
                      bool directory_fsynced, bool state_applied): bool {
-    if owner_generation < 1 then
+    do if owner_generation < 1 then
       return false;
     fi
-    if supplied_generation != owner_generation then
+    do if supplied_generation != owner_generation then
       return false;
     fi
-    if !journal_fsynced then
+    do if !journal_fsynced then
       return false;
     fi
-    if !manifest_fsynced then
+    do if !manifest_fsynced then
       return false;
     fi
-    if !directory_fsynced then
+    do if !directory_fsynced then
       return false;
     fi
-    if !state_applied then
+    do if !state_applied then
       return false;
     fi
     return true;
@@ -31,16 +31,16 @@ define module rmq_durable_gate as
 
   pub fnc may_replay(int committed_offset, int actual_file_bytes,
                      bool manifest_valid, bool record_checksums_valid): bool {
-    if committed_offset < 8 then
+    do if committed_offset < 8 then
       return false;
     fi
-    if actual_file_bytes < committed_offset then
+    do if actual_file_bytes < committed_offset then
       return false;
     fi
-    if !manifest_valid then
+    do if !manifest_valid then
       return false;
     fi
-    if !record_checksums_valid then
+    do if !record_checksums_valid then
       return false;
     fi
     return true;

@@ -1,5 +1,11 @@
 # AttoRMQ — AMQP 0-9-1 RabbitMQ-compatible broker (experimental)
 
+## Native AttoLang AMQP 0-9-1 broker, 2026-11-14 (current)
+
+`src/server.atto` is an AMQP 0-9-1 broker core written entirely in AttoLang: frame codec, handshake, channels, exchanges (direct, fanout, topic), queues, consumers with prefetch, acks/nacks/requeue, `basic.get`, publisher confirms and mandatory returns. It passes **38/38** black-box checks in `tools/amqp-conformance`, the same checks RabbitMQ 4.4.0 passes. Throughput on the Java backend is about 5% of RabbitMQ, far below the 70% target. Queues are in memory only, and LLVM and .NET cannot compile it yet. Evidence and causes: [docs/NATIVE_ATTO_BROKER_2026_11_14.md](docs/NATIVE_ATTO_BROKER_2026_11_14.md).
+
+The sections below describe the earlier bootstrap (Go reference server, preface-only guest).
+
 AttoRMQ targets the **traditional RabbitMQ broker model**: TCP connections, multiplexed AMQP 0-9-1 channels, exchanges and bindings, competing consumers, acknowledgements, classic queues, and replicated **quorum queues**. RabbitMQ Streams / Kafka-style log consumers are intentionally out of scope.
 
 > **Status: experimental bootstrap, NOT a production broker.** Source-only designs and host reference behavior must not be confused with compiled AttoLang guest execution. Features that lack durable, independently executed evidence are incomplete.
@@ -32,6 +38,10 @@ The **experimental preface-only** Atto guest at `examples/native-async-nio-amqp-
 [Executed private source-pinned guest/Rust CI #43103297359](https://github.com/voxletra/voxletra-e2e/actions/runs/43103297359): source verification, Rust client build, genuine compiler+Truffle guest JUnit, **1 test/0 failures/0 errors/0 skipped**. The compiler snapshot is a development candidate; **not** Java mainline or LLVM parity. This temporary guest uses legacy inline actor syntax and explicitly scoped `SHARED_MEMORY` in its test context. The intended namespace `external mtd` actors and production `src/main.atto` remain non-executable/fail-closed.
 
 This is **not a working RabbitMQ broker**: no `start-ok` authentication, `tune/open`, channels, publish/consume/ACK, persistent classic queues or replicated quorum queues have executed in Atto. [Evidence and next gates](docs/native-nio-admission.md).
+
+## Independent Java/Rust queue models (NOT an AMQP Java broker)
+
+The Rust classic queue oracle now queries indexed per-channel credit and delivery tag ranges. The new Java `reference/java/ClassicQueueReference.java` separately models bounded FIFO, per-channel credit, ACK/NACK, close/requeue, incarnation fencing, and ownership copies. CI runs both test suites, including many-client tests. Neither implementation is a persistent or networked classic-queue broker; the Go reference continues to provide the AMQP TCP test target.
 
 ## Independent Rust TCP compatibility tests
 

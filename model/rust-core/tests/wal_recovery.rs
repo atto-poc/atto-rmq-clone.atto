@@ -208,7 +208,10 @@ fn manifest_temp_collision_poison_and_restart_discards_unconfirmed_append() {
         std::io::ErrorKind::AlreadyExists
     );
     assert_eq!(writer.committed_offset(), committed);
-    assert!(writer.append(b"unsafe-retry").is_err(), "writer must remain poisoned");
+    assert!(
+        writer.append(b"unsafe-retry").is_err(),
+        "writer must remain poisoned"
+    );
     drop(writer);
 
     // The previously acknowledged prefix must survive; no unconfirmed bytes
@@ -217,7 +220,10 @@ fn manifest_temp_collision_poison_and_restart_discards_unconfirmed_append() {
     assert_eq!(records, vec![b"acknowledged".to_vec()]);
     assert_eq!(recovered.committed_offset(), committed);
     assert!(!temp.exists());
-    assert_eq!(fs::metadata(d.path().join(WAL_FILE)).unwrap().len(), committed);
+    assert_eq!(
+        fs::metadata(d.path().join(WAL_FILE)).unwrap().len(),
+        committed
+    );
 }
 
 #[cfg(unix)]

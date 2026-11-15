@@ -1,0 +1,22 @@
+[package]
+name = "amqp-conformance"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.85"
+description = "Std-only black-box AMQP 0-9-1 conformance and load client (no Python)"
+license = "MIT"
+publish = false
+
+[dependencies]
+
+[[bin]]
+name = "amqp_conformance"
+path = "src/main.rs"
+
+[[bin]]
+name = "amqp_bench"
+path = "src/bench.rs"
+
+[lib]
+name = "amqp_client"
+path = "src/lib.rs"

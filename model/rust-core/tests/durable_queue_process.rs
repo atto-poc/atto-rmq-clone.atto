@@ -312,3 +312,42 @@ fn two_durable_owners_never_hold_the_same_writer_lease() {
     let second = DurableQueueOwner::open(d.path()).unwrap();
     assert!(second.generation() > epoch);
 }
+
+#[test]
+fn failed_manifest_commit_poisons_owner_until_verified_reopen() {
+    let d = PrivateDir::new();
+    let mut owner = DurableQueueOwner::open(d.path()).unwrap();
+    let generation = owner.generation();
+    owner.enqueue(generation, b"committed-before-error").unwrap();
+    let next = owner.next_id();
+    let ready = owner.ready_count();
+    let bytes = owner.charged_bytes();
+
+    // Deterministic I/O failure after WAL write/fsync, before manifest rename.
+    // The fixed temp name must be created exclusively: EEXIST denies commit.
+    let colliding_temp = d.path().join("classic.meta.tmp");
+    fs::write(&colliding_temp, b"collision").unwrap();
+    assert!(owner.enqueue(generation, b"not-committed").is_err());
+    assert_eq!(owner.next_id(), next);
+    assert_eq!(owner.ready_count(), ready);
+    assert_eq!(owner.charged_bytes(), bytes);
+    assert!(
+        owner.enqueue(generation, b"must-not-retry-poisoned").is_err(),
+        "a failed commit must poison subsequent commands until replay"
+    );
+    drop(owner);
+
+    let mut recovered = DurableQueueOwner::open(d.path()).unwrap();
+    let new_generation = recovered.generation();
+    assert!(new_generation > generation);
+    assert_eq!(recovered.next_id(), next);
+    assert_eq!(recovered.ready_count(), ready);
+    assert_eq!(recovered.charged_bytes(), bytes);
+    assert!(!colliding_temp.exists(), "replay removes uncommitted temp");
+    assert!(recovered.enqueue(generation, b"stale").is_err());
+    let message = recovered.reserve(new_generation).unwrap().unwrap();
+    assert_eq!(message.payload, b"committed-before-error");
+    assert!(recovered.reserve(new_generation).unwrap().is_none());
+    recovered.ack(new_generation, message.id).unwrap();
+    assert_eq!(recovered.enqueue(new_generation, b"after-replay").unwrap(), next);
+}

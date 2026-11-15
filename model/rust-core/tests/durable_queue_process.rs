@@ -72,11 +72,16 @@ fn sigkill_after_durable_receipt(dir: &Path, mode: &str, receipt: &str) {
         child.kill().expect("send SIGKILL to durable owner");
     }
     let status = child.wait().expect("reap durable owner process");
-    reader.join().expect("join stdout reader after process retirement");
+    reader
+        .join()
+        .expect("join stdout reader after process retirement");
     let (count, output) = outcome
         .expect("durable child did not produce a receipt before deadline")
         .expect("read durable confirmation");
-    assert!(count > 0 && output.starts_with(receipt), "wrong receipt: {output:?}");
+    assert!(
+        count > 0 && output.starts_with(receipt),
+        "wrong receipt: {output:?}"
+    );
     assert!(alive_at_kill, "durable child quit before SIGKILL");
     assert_eq!(
         status.signal(),
@@ -169,7 +174,6 @@ fn valid_wal_checksum_does_not_authorize_invalid_queue_command() {
     );
 }
 
-
 /// Tests below use an independently CRC-checked WAL append to inject events
 /// that look physically committed, but violate the queue protocol.
 fn encoded_event(kind: u8, generation: u64, id: u64, payload: &[u8]) -> Vec<u8> {
@@ -194,9 +198,14 @@ fn rejected_commands_do_not_mutate_durable_bytes_or_consume_ids() {
 
     assert!(owner.enqueue(generation + 1, b"stale").is_err());
     assert!(owner.reserve(generation + 1).is_err());
-    assert!(owner.ack(generation, 0).is_err(), "an undelivered message cannot be ACKed");
+    assert!(
+        owner.ack(generation, 0).is_err(),
+        "an undelivered message cannot be ACKed"
+    );
     assert!(owner.nack_requeue(generation, 0).is_err());
-    assert!(owner.enqueue(generation, &vec![0u8; 4 * 1024 * 1024]).is_err());
+    assert!(owner
+        .enqueue(generation, &vec![0u8; 4 * 1024 * 1024])
+        .is_err());
 
     assert_eq!(owner.ready_count(), 1);
     assert_eq!(owner.next_id(), 1);
@@ -213,7 +222,10 @@ fn rejected_commands_do_not_mutate_durable_bytes_or_consume_ids() {
     let mut owner = DurableQueueOwner::open(d.path()).unwrap();
     let epoch = owner.generation();
     assert_eq!(owner.reserve(epoch).unwrap().unwrap().payload, b"valid");
-    assert_eq!(owner.reserve(epoch).unwrap().unwrap().payload, b"after-denials");
+    assert_eq!(
+        owner.reserve(epoch).unwrap().unwrap().payload,
+        b"after-denials"
+    );
 }
 
 #[test]

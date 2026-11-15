@@ -46,7 +46,7 @@ jobs:
             src/test/java/dev/oreslang/runtime/ActorDistinctCarriersOverlapV2Test.java
           java -Dores.runtime.carriers=java -Dores.actor.affinity=none \
             -cp "target/classes:$cp" dev.oreslang.runtime.ActorRuntimeSmoke
-          mvn -B -ntp -Dtest=ActorTraceContractIntegrationTest,ActorDistinctCarriersOverlapV2Test \
+          mvn -B -ntp -Dtest=ActorTraceContractIntegrationTest,ActorDistinctCarriersOverlapV2Test,ActorSerialCarrierSafetyV2Test \
             -Dores.runtime.carriers=java -Dores.actor.affinity=none surefire:test
           test -s target/actor-trace-graal-v2.json
           python3 scripts/check_actor_trace_v2.py \
@@ -71,6 +71,7 @@ jobs:
               --require-subject compiled_atto_guest target/actor-two-carrier-graal-v2.json; then
             echo 'FALSE_COMPILED_GUEST_PARITY' >&2; exit 1
           fi
+          echo 'REAL_JVM_SERIAL_ACTOR_2_CARRIERS=PASS'
           echo 'REAL_JVM_CROSS_ACTOR_TRACE_V2=PASS'
           echo 'ORIGINAL_JAVA_PR_JUNIT_SOURCE=EXECUTED_SCOPED_RUNTIME_MIRROR'
           echo 'FULL_JAVA_SOURCE_TREE=NOT_MIRRORED'

@@ -57,8 +57,22 @@ jobs:
           for p in reports:
               suite=ET.parse(p).getroot()
               for key in counts: counts[key]+=int(suite.attrib.get(key,0))
-          assert counts['tests']>=150, counts
+          assert counts['tests']>=813, counts
           assert not any(counts[k] for k in ('failures','errors','skipped')), counts
+          required = {
+            "dev.oreslang.runtime.OresSchedulerQuiescenceTest": 23,
+            "dev.oreslang.ActorPipelineFactoryAdmissionTest": 5,
+            "dev.oreslang.AcceleratorAndDopContractTest": 5,
+          }
+          for name, number in required.items():
+              path=report_root/("TEST-"+name+".xml")
+              assert path.is_file(), "missing regression execution: "+name
+              suite=ET.parse(path).getroot()
+              assert int(suite.attrib.get('tests',0)) == number, (name,suite.attrib)
+              assert all(int(suite.attrib.get(k,0)) == 0 for k in ('failures','errors','skipped')), name
+          fixture=report_root/'TEST-dev.oreslang.runtime.ActorCapabilityIsolationTest.xml'
+          assert fixture.is_file(), "source fixture regression did not execute"
+          print('ORIGINAL_FAILING_SUITES_AND_SCHEDULER_QUIESCENCE=EXECUTED')
           missing=[]
           for src in sources:
               if src.name.endswith('Test.java'):

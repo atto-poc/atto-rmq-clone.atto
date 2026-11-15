@@ -76,7 +76,10 @@ fn durable_reader_fences_channel_before_any_broker_dispatch() {
         let frame = branch.find("channel_close(channel, 540,").unwrap();
         let dispatch = branch.find(command).unwrap();
         assert!(reject < close && close < frame && frame < dispatch);
-        assert!(branch.contains(id), "close reply must identify declare method");
+        assert!(
+            branch.contains(id),
+            "close reply must identify declare method"
+        );
     }
 }
 

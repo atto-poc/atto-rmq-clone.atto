@@ -1,0 +1,75 @@
+name: Real two-carrier LLVM host overlap and v2 provenance
+on:
+  push:
+    branches: [ci/atto-native-real-cross-actor-20261114]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native-cross-actor:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Verify selected exact 16-file LLVM source blob tree
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = '${{ github.sha }}'
+          test "$(git rev-parse HEAD:exact-native-host-slice)" = '37b493cc528c98788755220d0bc14bfb2235c91c'
+          test "$(git ls-tree -r HEAD:exact-native-host-slice | wc -l)" -eq 16
+          echo 'SOURCE_COMMIT=7bdead9b6d45dbb881a11f759fbeb3ac6db851c5'
+          echo 'SELECTED_SOURCE_16_BLOBS_EXACT=PASS'
+          echo 'FULL_LLVM_TREE=NOT_MIRRORED'
+      - name: Compile real carrier and prove distinct actors overlap
+        shell: bash
+        working-directory: exact-native-host-slice/native
+        run: |
+          set -euo pipefail
+          c++ -std=c++20 -O1 -pthread -Wall -Wextra -Wpedantic -Werror \
+            -Isrc/main/cpp \
+            tests/native_cross_actor_overlap_trace_v2.cpp \
+            src/main/cpp/oreslang/runtime/HungryCarrier.cpp \
+            src/main/cpp/oreslang/runtime/ParkingSignal.cpp \
+            -o /tmp/native-cross-actor-v2
+          /tmp/native-cross-actor-v2 | grep -Fx 'PASS real two-carrier host overlap with complete admission accounting'
+          for i in 1 2 3 4 5 6 7 8; do
+            /tmp/native-cross-actor-v2 --trace-v2 > "/tmp/native-cross-$i.json"
+            python3 tests/check_actor_trace_v2.py \
+              --require-backend llvm --require-subject runtime_host \
+              --require-emission reconstructed_after_quiescence \
+              --min-admitted 2 --require-cross-actor-overlap "/tmp/native-cross-$i.json"
+            if python3 tests/check_actor_trace_v2.py \
+                --require-parallel-receives "/tmp/native-cross-$i.json"; then
+              echo 'FALSE_INTRA_ACTOR_PARALLELISM_CLAIM' >&2; exit 1
+            fi
+            if python3 tests/check_actor_trace_v2.py \
+                --require-subject compiled_atto_guest "/tmp/native-cross-$i.json"; then
+              echo 'FALSE_COMPILED_GUEST_CLAIM' >&2; exit 1
+            fi
+          done
+          echo 'REAL_TWO_CARRIER_OVERLAP=PASS'
+          echo 'ACTOR_TRACE_PROVENANCE=PASS'
+          echo 'INTRA_ACTOR_PARALLEL_RECEIVERS=NOT_EXECUTED'
+          echo 'COMPILED_ATTO_GUEST=NOT_EXECUTED'
+      - name: ASan and UBSan native execution
+        shell: bash
+        working-directory: exact-native-host-slice/native
+        run: |
+          set -euo pipefail
+          c++ -std=c++20 -O1 -g -pthread -Wall -Wextra -Wpedantic -Werror \
+            -fsanitize=address,undefined -fno-omit-frame-pointer \
+            -Isrc/main/cpp \
+            tests/native_cross_actor_overlap_trace_v2.cpp \
+            src/main/cpp/oreslang/runtime/HungryCarrier.cpp \
+            src/main/cpp/oreslang/runtime/ParkingSignal.cpp \
+            -o /tmp/native-cross-actor-sanitized
+          ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1 \
+            /tmp/native-cross-actor-sanitized --trace-v2 > /tmp/native-cross-actor-sanitized.json
+          python3 tests/check_actor_trace_v2.py \
+            --require-backend llvm --require-subject runtime_host \
+            --require-cross-actor-overlap /tmp/native-cross-actor-sanitized.json
+          echo 'LLVM_ASAN_UBSAN_TWO_CARRIER_OVERLAP=PASS'

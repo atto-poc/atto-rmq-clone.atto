@@ -1,7 +1,7 @@
 //! Independent deterministic RabbitMQ **classic queue** model.
 //! Host-only model: WAL-backed persistence tests, but no TCP broker, Raft or native AttoLang execution.
-pub mod wal;
 pub mod durable_queue;
+pub mod wal;
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 

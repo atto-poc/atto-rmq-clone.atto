@@ -12,6 +12,24 @@ changes. It rejects both passive and no-wait combinations, because a missing
 reply must not masquerade as successful durable admission. Transient
 declarations continue through the pre-existing path.
 
+## Pipelined-method safety during a server channel.close
+
+The reader now marks the channel as **server-closing** before sending the
+durable-declaration `channel.close(540)`. Every subsequent method frame,
+including a pipelined `channel.open`, is rejected at the reader's method
+dispatcher unless it is the required `channel.close-ok`. A premature method
+causes a connection-level `CHANNEL_ERROR` and stops the reader, preventing
+transient queue/exchange mutations from being dispatched on the rejected
+channel number. After `channel.close-ok` the closing fence is cleared and
+the broker receives the channel-retirement command before a new open may be
+processed.
+
+The Rust regression in `native_durable_admission.rs` checks source ordering
+and the admission truth table. **It does not execute an Atto guest or AMQP
+TCP session.** The native loopback test must pipeline a durable declare and
+`channel.open` before `channel.close-ok`, verify that no topology mutation
+occurred, and test normal reopen after a completed close handshake.
+
 ## Consequence for conformance
 
 The original black-box conformance client declares named queues durable to

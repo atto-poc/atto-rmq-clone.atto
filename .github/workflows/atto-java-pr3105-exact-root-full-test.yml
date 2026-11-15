@@ -1,0 +1,73 @@
+name: PR3105 exact 2243-blob Java full Maven verify
+on:
+  push:
+    branches: [ci/atto-java-pr3105-mirror-stage-20261114]
+    paths:
+      - '.github/workflows/atto-java-pr3105-exact-root-full-test.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  complete-source:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Prove exact full-source SHA, 2243 tracked blobs and all 795 Java test files
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = '${{ github.sha }}'
+          test "$(git rev-parse HEAD:java-full-source)" = 'b02f59d60fe523334f2dcf0870ce083fb7f9db2a'
+          test "$(git rev-parse HEAD:java-full-source/src/main/java)" = '82b6cdb36f3e27b5418cba0159fe3fecdfdae801'
+          test "$(git ls-tree -r HEAD:java-full-source | wc -l)" -eq 2243
+          test "$(git ls-tree -r HEAD:java-full-source/src/test/java | grep -cE '\.java$')" -eq 795
+          python3 ci/verify-atto-java-mirror.py
+          echo 'FULL_JAVA_SOURCE_ROOT_GIT_TREE=PASS'
+          echo 'ALL_795_JAVA_TEST_SOURCE_FILES=EXACT'
+      - uses: actions/setup-java@dded0888837ed1f317902acf8a20df0ad188d165
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+          cache-dependency-path: java-full-source/pom.xml
+      - name: Run entire unmodified Java Maven clean verify lifecycle
+        working-directory: java-full-source
+        run: |
+          set -euo pipefail
+          java -version
+          mvn -B -ntp -DtrimStackTrace=false clean verify
+      - name: Audit nonvacuous original full-suite JUnit XML regardless of Maven outcome
+        if: always()
+        working-directory: java-full-source
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          import xml.etree.ElementTree as ET
+          tests=list(Path('src/test/java').rglob('*.java'))
+          assert len(tests)==795, f'expected 795 original Java test files, got {len(tests)}'
+          reports=list(Path('target/surefire-reports').glob('TEST-*.xml'))
+          assert reports, 'no original JUnit execution receipts'
+          totals=dict(tests=0,failures=0,errors=0,skipped=0)
+          for report in reports:
+              suite=ET.parse(report).getroot()
+              for key in totals:
+                  totals[key]+=int(suite.attrib.get(key,0))
+          print('FULL_ORIGINAL_JAVA_TEST_SOURCE_FILES=795')
+          print('FULL_ORIGINAL_JAVA_JUNIT_REPORT_FILES='+str(len(reports)))
+          print('FULL_ORIGINAL_JAVA_JUNIT_TOTALS='+str(totals))
+          missing=[]
+          for src in tests:
+              if src.name.endswith('Test.java') and re.search(r'@Test\b', src.read_text()):
+                  name='.'.join(src.relative_to(Path('src/test/java')).with_suffix('').parts)
+                  if not (Path('target/surefire-reports')/('TEST-'+name+'.xml')).is_file():
+                      missing.append(name)
+          assert not missing, 'test classes absent from XML: '+str(missing[:30])
+          assert totals['tests']>=813, 'vacuous full suite: '+str(totals)
+          assert all(totals[k]==0 for k in ('failures','errors','skipped')), totals
+          print('FULL_ORIGINAL_JAVA_MAVEN_JUNIT=PASS')
+          PY

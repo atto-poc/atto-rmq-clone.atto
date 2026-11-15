@@ -192,6 +192,34 @@ fn hundreds_of_variable_length_binary_records_replay_byte_identically() {
     assert_eq!(WalOracle::open(d.path()).unwrap().1, wanted);
 }
 
+#[test]
+fn manifest_temp_collision_poison_and_restart_discards_unconfirmed_append() {
+    let d = PrivateDir::new();
+    let (mut writer, _) = WalOracle::open(d.path()).unwrap();
+    writer.append(b"acknowledged").unwrap();
+    let committed = writer.committed_offset();
+    let temp = d.path().join("classic.meta.tmp");
+    fs::write(&temp, b"leftover-uncommitted-manifest").unwrap();
+
+    // The WAL append and fsync may succeed, but the manifest update must not
+    // claim success when the temporary path cannot be created exclusively.
+    assert_eq!(
+        writer.append(b"unacknowledged").unwrap_err().kind(),
+        std::io::ErrorKind::AlreadyExists
+    );
+    assert_eq!(writer.committed_offset(), committed);
+    assert!(writer.append(b"unsafe-retry").is_err(), "writer must remain poisoned");
+    drop(writer);
+
+    // The previously acknowledged prefix must survive; no unconfirmed bytes
+    // may be promoted even if a complete record reached the WAL.
+    let (recovered, records) = WalOracle::open(d.path()).unwrap();
+    assert_eq!(records, vec![b"acknowledged".to_vec()]);
+    assert_eq!(recovered.committed_offset(), committed);
+    assert!(!temp.exists());
+    assert_eq!(fs::metadata(d.path().join(WAL_FILE)).unwrap().len(), committed);
+}
+
 #[cfg(unix)]
 #[test]
 fn symlinked_lock_wal_and_manifest_are_rejected() {

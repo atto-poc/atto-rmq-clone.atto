@@ -1,6 +1,7 @@
 //! Independent deterministic RabbitMQ **classic queue** model.
 //! Test oracle only: no TCP listener, persistence, Raft or native AttoLang execution.
 pub mod raft_gate;
+pub mod wal;
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 

@@ -67,7 +67,7 @@ fn sigkill_after_durable_receipt(dir: &Path, mode: &str, receipt: &str) {
     let outcome = rx.recv_timeout(Duration::from_secs(15));
     // We deliberately kill *before* joining the pipe reader even on failure.
     // No receipt, delayed receipt, or spontaneous exit counts as a kill test.
-    let alive_at_kill = child.try_wait().expect("inspect child") == None;
+    let alive_at_kill = child.try_wait().expect("inspect child").is_none();
     if alive_at_kill {
         child.kill().expect("send SIGKILL to durable owner");
     }

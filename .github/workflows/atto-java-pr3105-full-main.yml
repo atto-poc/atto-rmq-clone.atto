@@ -30,6 +30,10 @@ jobs:
           test "$(git hash-object java-full-source/pom.xml)" = '7ace0b647b2f07e1ed7b771421cc7bd60c2585a3'
           test "$(git hash-object java-full-source/scripts/build-native-thread.sh)" = '13199140863e2a1995ad6cf613ee481e0f90d759'
           test "$(git hash-object java-full-source/src/test/java/dev/oreslang/runtime/ActorSerialCarrierSafetyV2Test.java)" = '0d62824abab6f4b72975e3ac0d671a5d4e9fc9cc'
+          test "$(git hash-object java-full-source/src/test/java/dev/oreslang/AttoCanonicalFixtureGuestTest.java)" = '36cc38587d298f8c569437d08ea34186f2b259c9'
+          test "$(git hash-object java-full-source/src/test/java/dev/oreslang/AttoAsyncNioActorGuestTest.java)" = '59c1131a580a46795f3393decb4bf83ec9ee4cdf'
+          test "$(git hash-object java-full-source/src/test/resources/atto/canonical-v1/hello.atto)" = '5db78441c9b909c618c213d4ac09b588ef62dac6'
+          test "$(git hash-object java-full-source/src/test/resources/atto/canonical-v1/helper.atto)" = 'fe9cfb1fda24f127aa762d626c59aa08204dc94d'
           echo 'EXACT_ORIGINAL_JAVA_MAIN_286_FILES=PASS'
           echo 'FULL_REPOSITORY_TREE=NOT_MIRRORED'
       - uses: actions/setup-java@dded0888837ed1f317902acf8a20df0ad188d165
@@ -51,3 +55,37 @@ jobs:
           echo 'PRODUCTION_JNI_CARRIERS=COMPILED'
           echo 'COMPILED_ATTO_GUEST=NOT_EXECUTED'
           echo 'FULL_JUNIT_SUITE=NOT_EXECUTED'
+      - name: Execute original compiled AttoLang guest JUnit plus three actor host probes
+        working-directory: java-full-source
+        run: |
+          set -euo pipefail
+          mvn -B -ntp -Dtest=AttoCanonicalFixtureGuestTest,AttoAsyncNioActorGuestTest,ActorTraceContractIntegrationTest,ActorDistinctCarriersOverlapV2Test,ActorSerialCarrierSafetyV2Test test
+          python3 - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          cases = {
+            "dev.oreslang.AttoCanonicalFixtureGuestTest": 3,
+            "dev.oreslang.AttoAsyncNioActorGuestTest": 1,
+            "dev.oreslang.runtime.ActorTraceContractIntegrationTest": 1,
+            "dev.oreslang.runtime.ActorDistinctCarriersOverlapV2Test": 1,
+            "dev.oreslang.runtime.ActorSerialCarrierSafetyV2Test": 1,
+          }
+          for name, count in cases.items():
+              path = Path("target/surefire-reports/TEST-" + name + ".xml")
+              assert path.is_file(), "missing JUnit execution evidence: " + name
+              root = ET.parse(path).getroot()
+              assert int(root.attrib["tests"]) == count, "missing actual cases in " + name
+              assert all(int(root.attrib[x]) == 0 for x in ("failures", "errors", "skipped")), name
+          print("JAVA_REAL_COMPILED_GUEST_AND_HOST_JUNIT=PASS")
+          print("CANONICAL_ATTO_LINKED_GUEST=EXECUTED")
+          print("SPAWNED_ATTO_ACTOR_NETWORK_GUEST=EXECUTED")
+          PY
+          python3 scripts/check_actor_trace_v2.py --require-backend java --require-subject runtime_host --require-emission reconstructed_after_quiescence --min-admitted 24 target/actor-trace-graal-v2.json
+          python3 scripts/check_actor_trace_v2.py --require-backend java --require-subject runtime_host --require-emission reconstructed_after_quiescence --require-cross-actor-overlap --min-admitted 2 target/actor-two-carrier-graal-v2.json
+          if python3 scripts/check_actor_trace_v2.py --require-subject compiled_atto_guest target/actor-trace-graal-v2.json; then
+            echo 'HOST_TRACE_PROMOTED_TO_GUEST_PROOF' >&2
+            exit 1
+          fi
+          echo 'COMPILED_GUEST_TRACE_V2=NOT_EXECUTED'
+          echo 'GRAAL_NATIVE_IMAGE_AOT=NOT_EXECUTED'
+

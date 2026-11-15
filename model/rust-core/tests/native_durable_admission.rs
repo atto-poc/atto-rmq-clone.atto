@@ -1,7 +1,7 @@
 //! Source-shape regression only. This does NOT execute the native Atto guest.
 const SOURCE: &str = include_str!("../../../src/server.atto");
 
-fn section<'a>(start: &str, end: &str) -> &'a str where 'static: 'a {
+fn section(start: &str, end: &str) -> &'static str {
     let from = SOURCE.find(start).expect("missing request branch");
     let tail = &SOURCE[from..];
     let until = tail.find(end).expect("missing next branch");

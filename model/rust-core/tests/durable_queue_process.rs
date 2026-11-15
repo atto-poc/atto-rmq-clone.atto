@@ -60,7 +60,10 @@ fn sigkill_after_durable_receipt(dir: &Path, mode: &str, receipt: &str) {
     }
     child.kill().expect("SIGKILL durable owner process");
     let status = child.wait().expect("reap durable owner process");
-    assert!(!status.success(), "process must be killed, not exit normally");
+    assert!(
+        !status.success(),
+        "process must be killed, not exit normally"
+    );
 }
 
 #[test]
@@ -107,7 +110,10 @@ fn unacknowledged_lease_requeues_on_real_sigkill_and_fences_old_epoch() {
     let again = owner.reserve(epoch).unwrap().unwrap();
     assert!(again.redelivered);
     owner.ack(epoch, again.id).unwrap();
-    assert!(owner.ack(epoch, again.id).is_err(), "double settlement rejected");
+    assert!(
+        owner.ack(epoch, again.id).is_err(),
+        "double settlement rejected"
+    );
     assert_eq!(owner.charged_bytes(), 0);
 }
 

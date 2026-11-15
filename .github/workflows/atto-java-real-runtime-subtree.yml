@@ -42,10 +42,11 @@ jobs:
           javac -proc:none --release 21 -Xmaxerrs 30 \
             -classpath "target/classes:$cp" -sourcepath src/main/java \
             -d target/test-classes \
-            src/test/java/dev/oreslang/runtime/ActorTraceContractIntegrationTest.java
+            src/test/java/dev/oreslang/runtime/ActorTraceContractIntegrationTest.java \
+            src/test/java/dev/oreslang/runtime/ActorDistinctCarriersOverlapV2Test.java
           java -Dores.runtime.carriers=java -Dores.actor.affinity=none \
             -cp "target/classes:$cp" dev.oreslang.runtime.ActorRuntimeSmoke
-          mvn -B -ntp -Dtest=ActorTraceContractIntegrationTest \
+          mvn -B -ntp -Dtest=ActorTraceContractIntegrationTest,ActorDistinctCarriersOverlapV2Test \
             -Dores.runtime.carriers=java -Dores.actor.affinity=none surefire:test
           test -s target/actor-trace-graal-v2.json
           python3 scripts/check_actor_trace_v2.py \

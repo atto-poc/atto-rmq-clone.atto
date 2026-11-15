@@ -34,6 +34,10 @@ jobs:
           test "$(git hash-object java-full-source/src/test/java/dev/oreslang/AttoAsyncNioActorGuestTest.java)" = '59c1131a580a46795f3393decb4bf83ec9ee4cdf'
           test "$(git hash-object java-full-source/src/test/resources/atto/canonical-v1/hello.atto)" = '5db78441c9b909c618c213d4ac09b588ef62dac6'
           test "$(git hash-object java-full-source/src/test/resources/atto/canonical-v1/helper.atto)" = 'fe9cfb1fda24f127aa762d626c59aa08204dc94d'
+          test "$(git hash-object java-full-source/src/test/java/dev/oreslang/runtime/ActorStopMailboxRaceTest.java)" = 'eca08e3ef3b436681b7a2753e1059b7fcbff31cf'
+          test "$(git hash-object java-full-source/src/test/java/dev/oreslang/runtime/ActorAsyncSendAdmissionRaceTest.java)" = '0a03a4d2c0d2d9a13719c9efe88ebc5f9fe04417'
+          test "$(git hash-object java-full-source/src/test/java/dev/oreslang/runtime/ActorStateLoansTest.java)" = '076567d11cfedffc206d0779307fb5e58c66570a'
+          test "$(git hash-object java-full-source/src/test/java/dev/oreslang/runtime/ActorSupervisorMailChannelBoundaryTest.java)" = 'a4298ee723508c09ea83eeb1c74e9660bfd2c047'
           echo 'EXACT_ORIGINAL_JAVA_MAIN_286_FILES=PASS'
           echo 'FULL_REPOSITORY_TREE=NOT_MIRRORED'
       - uses: actions/setup-java@dded0888837ed1f317902acf8a20df0ad188d165
@@ -88,4 +92,26 @@ jobs:
           fi
           echo 'COMPILED_GUEST_TRACE_V2=NOT_EXECUTED'
           echo 'GRAAL_NATIVE_IMAGE_AOT=NOT_EXECUTED'
+      - name: Run 13 original adversarial JVM actor lifecycle and state-loan JUnit cases
+        working-directory: java-full-source
+        run: |
+          set -euo pipefail
+          mvn -B -ntp -Dtest=ActorStopMailboxRaceTest,ActorAsyncSendAdmissionRaceTest,ActorStateLoansTest,ActorSupervisorMailChannelBoundaryTest test
+          python3 - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          expected = {
+            "ActorStopMailboxRaceTest": 1,
+            "ActorAsyncSendAdmissionRaceTest": 2,
+            "ActorStateLoansTest": 7,
+            "ActorSupervisorMailChannelBoundaryTest": 3,
+          }
+          for name, count in expected.items():
+              path = Path("target/surefire-reports/TEST-dev.oreslang.runtime." + name + ".xml")
+              assert path.is_file(), "no executed JUnit XML for " + name
+              root = ET.parse(path).getroot()
+              assert int(root.attrib["tests"]) == count, "missing tests from " + name
+              assert all(int(root.attrib[k]) == 0 for k in ("failures", "errors", "skipped")), name
+          print("ORIGINAL_ACTOR_ADVERSARIAL_JUNIT_13_CASES=PASS")
+          PY
 

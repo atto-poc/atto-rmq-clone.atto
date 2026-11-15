@@ -1,0 +1,47 @@
+name: SHA-exact Java ActorRuntime package real JVM host concurrency
+on:
+  push:
+    branches: [ci/atto-java-runtime-subtree-20261114]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  jvm-runtime:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+      - name: Assert byte-identical 203-file Java actor runtime Git subtree
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = '${{ github.sha }}'
+          test "$(git rev-parse HEAD:java-runtime/src/main/java/dev/oreslang/runtime)" = '205c6e96a747e97325ec1f19347d37e54292c877'
+          test "$(git ls-tree -r HEAD:java-runtime/src/main/java/dev/oreslang/runtime | wc -l)" -eq 203
+          echo 'JAVA_RUNTIME_203_EXACT_SOURCE_TREE=PASS'
+          echo 'ORIGINAL_SOURCE_HEAD=5eb0636fbe233acfed749c4c2844c0d18f664760'
+          echo 'COMPLETE_JAVA_SOURCE_TREE=NOT_MIRRORED'
+      - uses: actions/setup-java@dded0888837ed1f317902acf8a20df0ad188d165
+        with:
+          distribution: temurin
+          java-version: '25'
+      - name: Compile exact Java runtime subtree and independent actor smoke
+        working-directory: java-runtime
+        run: |
+          set -euo pipefail
+          java -version
+          mkdir -p /tmp/atto-java-smoke-classes
+          javac --release 21 -Xmaxerrs 60 -d /tmp/atto-java-smoke-classes \
+            -sourcepath src/main/java \
+            ci/ActorRuntimeSmoke.java
+          echo 'JVM_ACTOR_RUNTIME_COMPILED=PASS'
+      - name: Execute real JVM actor handlers and bounded simultaneous overlap
+        working-directory: java-runtime
+        run: |
+          set -euo pipefail
+          java -Dores.runtime.carriers=java -Dores.actor.affinity=none \
+            -cp /tmp/atto-java-smoke-classes dev.oreslang.runtime.ActorRuntimeSmoke
+          echo 'JVM_ACTOR_CARRIER_OVERLAP=PASS'
+          echo 'ACTUAL_JUNIT_FROM_JAVA_PR_3105=NOT_EXECUTED'

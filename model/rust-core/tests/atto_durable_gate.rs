@@ -46,5 +46,4 @@ fn native_replay_guard_checks_manifest_and_committed_bounds() {
             "missing replay guard {requirement}"
         );
     }
-
 }

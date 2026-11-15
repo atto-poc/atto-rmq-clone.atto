@@ -6,6 +6,7 @@ on:
       - 'reference/java/**'
       - 'src/actors/exchange.atto'
       - 'src/actors/classic_queue.atto'
+      - 'src/server.atto'
       - 'src/queues/**'
       - '.github/workflows/classic-queue-oracle.yml'
   push:

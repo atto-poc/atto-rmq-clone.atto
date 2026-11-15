@@ -20,7 +20,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = '${{ github.sha }}'
-          test "$(git rev-parse HEAD:java-full-source)" = 'b02f59d60fe523334f2dcf0870ce083fb7f9db2a'
+          test "$(git rev-parse HEAD:java-full-source)" = '42fd94b71d7ad3a47752acec002e285f179254c9'
           test "$(git rev-parse HEAD:java-full-source/src/main/java)" = '82b6cdb36f3e27b5418cba0159fe3fecdfdae801'
           test "$(git ls-tree -r HEAD:java-full-source | wc -l)" -eq 2243
           test "$(git ls-tree -r HEAD:java-full-source/src/test/java | grep -cE '\.java$')" -eq 795

@@ -32,8 +32,21 @@ jobs:
         run: |
           set -euo pipefail
           java -version
+          mvn -B -ntp dependency:build-classpath \
+            -Dmdep.outputFile=/tmp/atto-runtime-classpath.txt
+          cp="$(cat /tmp/atto-runtime-classpath.txt)"
+          mkdir -p target/classes target/test-classes
+          javac -proc:none --release 21 -Xmaxerrs 50 \
+            -classpath "$cp" -sourcepath src/main/java \
+            -d target/classes ci/ActorRuntimeSmoke.java
+          javac -proc:none --release 21 -Xmaxerrs 30 \
+            -classpath "target/classes:$cp" -sourcepath src/main/java \
+            -d target/test-classes \
+            src/test/java/dev/oreslang/runtime/ActorTraceContractIntegrationTest.java
+          java -Dores.runtime.carriers=java -Dores.actor.affinity=none \
+            -cp "target/classes:$cp" dev.oreslang.runtime.ActorRuntimeSmoke
           mvn -B -ntp -Dtest=ActorTraceContractIntegrationTest \
-            -Dores.runtime.carriers=java -Dores.actor.affinity=none test
+            -Dores.runtime.carriers=java -Dores.actor.affinity=none surefire:test
           test -s target/actor-trace-graal-v2.json
           python3 scripts/check_actor_trace_v2.py \
             --require-backend java --require-subject runtime_host \

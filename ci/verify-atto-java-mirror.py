@@ -14,8 +14,8 @@ import re
 import subprocess
 import sys
 
-SOURCE_HEAD = "1adff9202b40021ccd5fc8ebdb07321543612709"
-SOURCE_ROOT = "4d05c1c50d7ae274598d4c092279b05c00388a6e"
+SOURCE_HEAD = "b7fdb39ff54cf9ed4123a935b522f986d3234d1d"
+SOURCE_ROOT = "a618ddcb7c8637095f950c5633e68e4a03081dc5"
 SOURCE_MAIN = "82b6cdb36f3e27b5418cba0159fe3fecdfdae801"
 SOURCE_BLOBS = 2243
 HEX = re.compile(r"[0-9a-f]{40}\Z")

@@ -19,7 +19,7 @@ jobs:
       - name: Exact full Git-tree identity
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD:java-full-source)" = b02f59d60fe523334f2dcf0870ce083fb7f9db2a
+          test "$(git rev-parse HEAD:java-full-source)" = 42fd94b71d7ad3a47752acec002e285f179254c9
           python3 ci/verify-atto-java-mirror.py
       - uses: actions/setup-java@dded0888837ed1f317902acf8a20df0ad188d165
         with:
@@ -75,7 +75,7 @@ jobs:
       - name: Exact full Git-tree identity
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD:java-full-source)" = b02f59d60fe523334f2dcf0870ce083fb7f9db2a
+          test "$(git rev-parse HEAD:java-full-source)" = 42fd94b71d7ad3a47752acec002e285f179254c9
           python3 ci/verify-atto-java-mirror.py
       - uses: actions/setup-java@dded0888837ed1f317902acf8a20df0ad188d165
         with:

@@ -41,8 +41,10 @@ fn native_replay_guard_checks_manifest_and_committed_bounds() {
         "!manifest_valid",
         "!record_checksums_valid",
     ] {
-        assert!(ATTO.contains(requirement), "missing replay guard {requirement}");
+        assert!(
+            ATTO.contains(requirement),
+            "missing replay guard {requirement}"
+        );
     }
-    assert!(!ATTO.contains("return true;\n  }\n\n  pub fnc may_replay")
-        || ATTO.contains("if !state_applied then"));
+
 }

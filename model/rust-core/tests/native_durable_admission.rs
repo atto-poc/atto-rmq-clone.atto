@@ -93,7 +93,6 @@ fn amqp_declare_bit_fence_preserves_other_flag_combinations() {
     }
 }
 
-
 #[test]
 fn rejected_durable_declare_fences_pipelined_methods_until_close_ok() {
     let reader = SOURCE
@@ -123,7 +122,10 @@ fn rejected_durable_declare_fences_pipelined_methods_until_close_ok() {
         .expect("first method dispatcher");
     assert!(state < expansion && expansion < method_header);
     assert!(method_header < fence && fence + connection_close < first_method);
-    assert!(fence + finish < first_method, "fence must execute before all dispatch");
+    assert!(
+        fence + finish < first_method,
+        "fence must execute before all dispatch"
+    );
 
     for (start, end, kind) in [
         (

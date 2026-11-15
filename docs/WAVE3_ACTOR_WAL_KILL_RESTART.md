@@ -2,7 +2,7 @@
 
 **Status: host-only executed model; native Atto actor / AMQP durability NOT EXECUTED.**
 
-This branch is stacked on [RabbitMQ PR #10](https://github.com/atto-poc/atto-rmq-clone.atto/pull/10), which introduces the checksummed, fsync-and-manifest WAL reference. Stage 1 adds `model/rust-core/src/durable_queue.rs`, an independent Rust single-writer owner that can recover *queue state*, not merely opaque WAL bytes. No AMQP/TCP listener or native Atto actor calls this reference implementation.
+RabbitMQ [PR #10](https://github.com/atto-poc/atto-rmq-clone.atto/pull/10) and [PR #16](https://github.com/atto-poc/atto-rmq-clone.atto/pull/16) are now merged into `main`, providing the checksummed WAL reference and an independent Raft gate. This draft was reconciled with both using an explicit two-parent Git merge and now targets `main`. Stage 1 adds `model/rust-core/src/durable_queue.rs`, an independent Rust single-writer owner that can recover *queue state*, not merely opaque WAL bytes. No AMQP/TCP listener or native Atto actor calls this reference implementation.
 
 ## Owner contract
 

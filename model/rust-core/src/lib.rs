@@ -100,9 +100,10 @@ impl ClassicQueue {
         self.bytes
     }
     pub fn outstanding_for(&self, channel: Channel) -> usize {
+        // The delivery key is (Channel, tag): use the ordered channel range
+        // rather than scanning unrelated clients on the hot prefetch path.
         self.unacked
-            .keys()
-            .filter(|(owner, _)| *owner == channel)
+            .range((channel, 0)..=(channel, u64::MAX))
             .count()
     }
     pub fn publish(&mut self, payload: Vec<u8>) -> Result<u64, QueueError> {
@@ -176,19 +177,19 @@ impl ClassicQueue {
         if tag == 0 && !multiple {
             return Err(QueueError::UnknownDelivery);
         }
-        let tags: Vec<u64> = self
-            .unacked
-            .keys()
-            .filter_map(|(owner, current)| {
-                (*owner == channel
-                    && (if multiple {
-                        tag == 0 || *current <= tag
-                    } else {
-                        *current == tag
-                    }))
-                .then_some(*current)
-            })
-            .collect();
+        // Select only this channel's delivery tags. A multiple ACK/NACK with
+        // tag=0 means all outstanding deliveries for the current channel.
+        let upper = if multiple && tag == 0 { u64::MAX } else { tag };
+        let tags: Vec<u64> = if multiple {
+            self.unacked
+                .range((channel, 0)..=(channel, upper))
+                .map(|((_, current), _)| *current)
+                .collect()
+        } else if self.unacked.contains_key(&(channel, tag)) {
+            vec![tag]
+        } else {
+            Vec::new()
+        };
         if tags.is_empty() {
             return Err(QueueError::UnknownDelivery);
         }
@@ -219,8 +220,8 @@ impl ClassicQueue {
         }
         let keys: Vec<u64> = self
             .unacked
-            .keys()
-            .filter_map(|(owner, tag)| (*owner == channel).then_some(*tag))
+            .range((channel, 0)..=(channel, u64::MAX))
+            .map(|((_, tag), _)| *tag)
             .collect();
         let mut messages = Vec::new();
         for key in keys {

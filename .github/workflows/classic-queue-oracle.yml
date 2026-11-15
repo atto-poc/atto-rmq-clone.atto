@@ -3,6 +3,7 @@ on:
   pull_request:
     paths:
       - 'model/rust-core/**'
+      - 'reference/java/**'
       - 'src/actors/exchange.atto'
       - 'src/actors/classic_queue.atto'
       - 'src/queues/**'
@@ -19,6 +20,13 @@ jobs:
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: Assert exact source PR head
+        env:
+          EXPECTED_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
       - name: Rust formatting
         run: cargo fmt --manifest-path model/rust-core/Cargo.toml --all --check
       - name: FIFO / ACK / NACK / prefetch / routing model and source-shape
@@ -30,3 +38,64 @@ jobs:
           echo 'EXECUTED: Rust deterministic model only'
           echo 'NOT_EXECUTED: Atto Java/LLVM guest queue and exchange actors'
           echo 'NOT_IMPLEMENTED: AMQP native guest IO, durable queue WAL, and Raft'
+
+  java-classic-queue:
+    name: Independent Java classic queue model (no Atto guest)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: Assert exact source PR head
+        env:
+          EXPECTED_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Compile independent Java ownership/settlement reference
+        run: |
+          set -euo pipefail
+          echo "SOURCE_SHA=$(git rev-parse HEAD)"
+          mkdir -p build/rmq-java-reference
+          javac --release 21 -Xlint:all -d build/rmq-java-reference \
+            reference/java/ClassicQueueReference.java \
+            reference/java/ClassicQueueReferenceTest.java
+      - name: Execute Java reference model tests
+        run: |
+          java -ea -cp build/rmq-java-reference ClassicQueueReferenceTest
+          echo 'EVIDENCE_SCOPE=JAVA_CLASSIC_QUEUE_MODEL_ONLY'
+          echo 'ATTO_GUEST=NOT_EXECUTED'
+
+  cross-language-queue-trace:
+    name: Compare exact-head Rust and Java classic queue trace
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: Assert exact source PR head
+        env:
+          EXPECTED_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Execute independent language traces and compare exact observations
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p build/rmq-trace-java
+          javac --release 21 -d build/rmq-trace-java reference/java/ClassicQueueReference.java reference/java/ClassicQueueTrace.java
+          rust="$(cargo run --quiet --offline --manifest-path model/rust-core/Cargo.toml --bin classic_queue_trace)"
+          java="$(java -ea -cp build/rmq-trace-java ClassicQueueTrace)"
+          echo "RUST: $rust"
+          echo "JAVA: $java"
+          test "$rust" = "$java"
+          echo 'RUST_JAVA_QUEUE_MODEL_TRACE=PASS ATTO_GUEST=NOT_EXECUTED'

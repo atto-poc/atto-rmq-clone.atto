@@ -1,5 +1,6 @@
 //! Independent deterministic RabbitMQ **classic queue** model.
 //! Host-only model: WAL-backed queue recovery and independent Raft oracle, not a native Atto broker.
+//! Native Atto AMQP confirms remain disabled until an independently executed guest crash/restart proof.
 pub mod durable_queue;
 pub mod raft_gate;
 pub mod wal;

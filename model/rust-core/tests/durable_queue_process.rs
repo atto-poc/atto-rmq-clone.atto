@@ -2,7 +2,7 @@
 //! Real OS-process SIGKILL and WAL replay for the independent Rust owner.
 //! Atto guest actor execution remains NOT_EXECUTED.
 use atto_rmq_classic_model::durable_queue::DurableQueueOwner;
-use atto_rmq_classic_model::wal::WalOracle;
+use atto_rmq_classic_model::wal::{WalOracle, MANIFEST_FILE, WAL_FILE};
 use std::fs;
 use std::io::{BufRead, BufReader};
 use std::os::unix::fs::PermissionsExt;
@@ -167,4 +167,136 @@ fn valid_wal_checksum_does_not_authorize_invalid_queue_command() {
         DurableQueueOwner::open(d.path()).is_err(),
         "a committed but invalid actor event must fail replay closed"
     );
+}
+
+
+/// Tests below use an independently CRC-checked WAL append to inject events
+/// that look physically committed, but violate the queue protocol.
+fn encoded_event(kind: u8, generation: u64, id: u64, payload: &[u8]) -> Vec<u8> {
+    let mut data = Vec::with_capacity(25 + payload.len());
+    data.extend_from_slice(b"DQA1");
+    data.push(kind);
+    data.extend_from_slice(&generation.to_le_bytes());
+    data.extend_from_slice(&id.to_le_bytes());
+    data.extend_from_slice(&(payload.len() as u32).to_le_bytes());
+    data.extend_from_slice(payload);
+    data
+}
+
+#[test]
+fn rejected_commands_do_not_mutate_durable_bytes_or_consume_ids() {
+    let d = PrivateDir::new();
+    let mut owner = DurableQueueOwner::open(d.path()).unwrap();
+    let generation = owner.generation();
+    assert_eq!(owner.enqueue(generation, b"valid").unwrap(), 0);
+    let wal_before = fs::read(d.path().join(WAL_FILE)).unwrap();
+    let manifest_before = fs::read(d.path().join(MANIFEST_FILE)).unwrap();
+
+    assert!(owner.enqueue(generation + 1, b"stale").is_err());
+    assert!(owner.reserve(generation + 1).is_err());
+    assert!(owner.ack(generation, 0).is_err(), "an undelivered message cannot be ACKed");
+    assert!(owner.nack_requeue(generation, 0).is_err());
+    assert!(owner.enqueue(generation, &vec![0u8; 4 * 1024 * 1024]).is_err());
+
+    assert_eq!(owner.ready_count(), 1);
+    assert_eq!(owner.next_id(), 1);
+    assert_eq!(owner.charged_bytes(), b"valid".len());
+    assert_eq!(fs::read(d.path().join(WAL_FILE)).unwrap(), wal_before);
+    assert_eq!(
+        fs::read(d.path().join(MANIFEST_FILE)).unwrap(),
+        manifest_before
+    );
+
+    // Input admission failures must not poison a sound WAL owner.
+    assert_eq!(owner.enqueue(generation, b"after-denials").unwrap(), 1);
+    drop(owner);
+    let mut owner = DurableQueueOwner::open(d.path()).unwrap();
+    let epoch = owner.generation();
+    assert_eq!(owner.reserve(epoch).unwrap().unwrap().payload, b"valid");
+    assert_eq!(owner.reserve(epoch).unwrap().unwrap().payload, b"after-denials");
+}
+
+#[test]
+fn replay_restores_multiple_outstanding_leases_in_fifo_order() {
+    let d = PrivateDir::new();
+    let mut owner = DurableQueueOwner::open(d.path()).unwrap();
+    let generation = owner.generation();
+    for payload in [b"zero".as_slice(), b"one", b"two"] {
+        owner.enqueue(generation, payload).unwrap();
+    }
+    assert_eq!(owner.reserve(generation).unwrap().unwrap().id, 0);
+    assert_eq!(owner.reserve(generation).unwrap().unwrap().id, 1);
+    assert_eq!(owner.unsettled_count(), 2);
+    drop(owner);
+
+    let mut restarted = DurableQueueOwner::open(d.path()).unwrap();
+    let next = restarted.generation();
+    assert!(next > generation);
+    assert_eq!(restarted.unsettled_count(), 0);
+    let a = restarted.reserve(next).unwrap().unwrap();
+    let b = restarted.reserve(next).unwrap().unwrap();
+    let c = restarted.reserve(next).unwrap().unwrap();
+    assert_eq!((a.id, b.id, c.id), (0, 1, 2));
+    assert!(a.redelivered && b.redelivered);
+    assert!(!c.redelivered);
+    for message in [a, b, c] {
+        restarted.ack(next, message.id).unwrap();
+    }
+    drop(restarted);
+    let restarted = DurableQueueOwner::open(d.path()).unwrap();
+    assert_eq!(restarted.ready_count(), 0);
+    assert_eq!(restarted.charged_bytes(), 0);
+}
+
+#[test]
+fn forged_physically_valid_events_fail_queue_replay_without_mutating_disk() {
+    for variant in 0..8 {
+        let d = PrivateDir::new();
+        let mut owner = DurableQueueOwner::open(d.path()).unwrap();
+        let generation = owner.generation();
+        owner.enqueue(generation, b"first").unwrap();
+        drop(owner);
+
+        let mut data = match variant {
+            0 => encoded_event(2, generation, 0, b"duplicate-id"),
+            1 => encoded_event(3, generation, 1, b""),
+            2 => encoded_event(4, generation, 0, b""),
+            3 => encoded_event(5, generation, 0, b""),
+            4 => encoded_event(1, generation + 2, 0, b""),
+            5 => encoded_event(2, 0, 1, b""),
+            6 => encoded_event(255, generation, 1, b""),
+            _ => encoded_event(4, generation, 0, b"illicit-ack-payload"),
+        };
+        if variant == 7 {
+            // Frame remains WAL-CRC valid; actor envelope forbids ACK payload.
+            assert!(!data.is_empty());
+        }
+        let (mut wal, _) = WalOracle::open(d.path()).unwrap();
+        wal.append(&data).unwrap();
+        drop(wal);
+        data.fill(0);
+        let wal_before = fs::read(d.path().join(WAL_FILE)).unwrap();
+        let manifest_before = fs::read(d.path().join(MANIFEST_FILE)).unwrap();
+
+        assert!(
+            DurableQueueOwner::open(d.path()).is_err(),
+            "bad physically committed queue event variant {variant} was accepted"
+        );
+        assert_eq!(fs::read(d.path().join(WAL_FILE)).unwrap(), wal_before);
+        assert_eq!(
+            fs::read(d.path().join(MANIFEST_FILE)).unwrap(),
+            manifest_before
+        );
+    }
+}
+
+#[test]
+fn two_durable_owners_never_hold_the_same_writer_lease() {
+    let d = PrivateDir::new();
+    let first = DurableQueueOwner::open(d.path()).unwrap();
+    let epoch = first.generation();
+    assert!(DurableQueueOwner::open(d.path()).is_err());
+    drop(first);
+    let second = DurableQueueOwner::open(d.path()).unwrap();
+    assert!(second.generation() > epoch);
 }

@@ -1,5 +1,5 @@
 //! Independent deterministic RabbitMQ **classic queue** model.
-//! Test oracle only: no TCP listener, persistence, Raft or native AttoLang execution.
+//! Host-only model: WAL-backed persistence tests, but no TCP broker, Raft or native AttoLang execution.
 pub mod wal;
 pub mod durable_queue;
 

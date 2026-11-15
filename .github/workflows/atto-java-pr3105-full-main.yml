@@ -38,6 +38,12 @@ jobs:
           test "$(git hash-object java-full-source/src/test/java/dev/oreslang/runtime/ActorAsyncSendAdmissionRaceTest.java)" = '0a03a4d2c0d2d9a13719c9efe88ebc5f9fe04417'
           test "$(git hash-object java-full-source/src/test/java/dev/oreslang/runtime/ActorStateLoansTest.java)" = '076567d11cfedffc206d0779307fb5e58c66570a'
           test "$(git hash-object java-full-source/src/test/java/dev/oreslang/runtime/ActorSupervisorMailChannelBoundaryTest.java)" = 'a4298ee723508c09ea83eeb1c74e9660bfd2c047'
+          test "$(git hash-object java-full-source/src/test/java/dev/oreslang/SourceActorSpawnExecutionTest.java)" = '6ed0ad62babc634249799ed8207d44b1f6207641'
+          test "$(git hash-object java-full-source/src/test/java/dev/oreslang/SealedActorStateAdmissionTest.java)" = '5d7de87a0973d52594e5480cfb5fa8060c000c35'
+          test "$(git hash-object java-full-source/src/test/java/dev/oreslang/runtime/ActorPhysicalTurnGateTest.java)" = '5c3bd93cac1645e18c2cd2f73bf5a65494a2e5c2'
+          test "$(git hash-object java-full-source/src/test/java/dev/oreslang/ActorInvocationRuntimeTest.java)" = '601ef833fbc559faa1a6a9080270a83f2d935736'
+          test "$(git hash-object java-full-source/src/test/java/dev/oreslang/SourceActorEndCleanupExecutionTest.java)" = 'b65eaab38d64b2ff8e3b8539917ad6c2588297cd'
+          test "$(git hash-object java-full-source/src/test/java/dev/oreslang/SourceActorNbSelectStopExecutionTest.java)" = 'ee5be66746a8f736c00cb0bfd412567f66578875'
           echo 'EXACT_ORIGINAL_JAVA_MAIN_286_FILES=PASS'
           echo 'FULL_REPOSITORY_TREE=NOT_MIRRORED'
       - uses: actions/setup-java@dded0888837ed1f317902acf8a20df0ad188d165
@@ -115,3 +121,29 @@ jobs:
           print("ORIGINAL_ACTOR_ADVERSARIAL_JUNIT_13_CASES=PASS")
           PY
 
+      - name: Test original compiled actor lifecycle, sealed state and physical concurrency regressions
+        working-directory: java-full-source
+        run: |
+          set -euo pipefail
+          mvn -B -ntp -Dtest=SourceActorSpawnExecutionTest,SealedActorStateAdmissionTest,ActorPhysicalTurnGateTest,ActorInvocationRuntimeTest,SourceActorEndCleanupExecutionTest,SourceActorNbSelectStopExecutionTest test
+          python3 - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          expected = {
+            "dev.oreslang.SourceActorSpawnExecutionTest": 7,
+            "dev.oreslang.SealedActorStateAdmissionTest": 11,
+            "dev.oreslang.runtime.ActorPhysicalTurnGateTest": 15,
+            "dev.oreslang.ActorInvocationRuntimeTest": 4,
+            "dev.oreslang.SourceActorEndCleanupExecutionTest": 6,
+            "dev.oreslang.SourceActorNbSelectStopExecutionTest": 1,
+          }
+          for name, count in expected.items():
+              path = Path("target/surefire-reports/TEST-" + name + ".xml")
+              assert path.is_file(), "missing executed original source JUnit: " + name
+              suite = ET.parse(path).getroot()
+              assert int(suite.attrib["tests"]) == count, "missing test cases: " + name
+              assert all(int(suite.attrib[k]) == 0 for k in ("failures", "errors", "skipped")), name
+          print("ORIGINAL_COMPILED_ACTOR_LIFECYCLE_JUNIT_44_CASES=PASS")
+          print("SAME_ACTOR_TURN_GATE_TESTS=EXECUTED")
+          print("COMPILED_ATTO_GUEST_TRACE_V2=NOT_EXECUTED")
+          PY

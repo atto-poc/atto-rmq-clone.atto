@@ -15,9 +15,10 @@ fn typed_native_durability_gate_requires_full_commit_chain() {
         "!directory_fsynced",
         "!state_applied",
     ] {
+        let canonical = format!("do if {prerequisite} then");
         assert!(
-            ATTO.contains(prerequisite),
-            "native fail-closed guard missing {prerequisite}"
+            ATTO.contains(canonical.as_str()),
+            "native imperative fail-closed guard missing {canonical}"
         );
     }
 
@@ -41,9 +42,10 @@ fn native_replay_guard_checks_manifest_and_committed_bounds() {
         "!manifest_valid",
         "!record_checksums_valid",
     ] {
+        let canonical = format!("do if {requirement} then");
         assert!(
-            ATTO.contains(requirement),
-            "missing replay guard {requirement}"
+            ATTO.contains(canonical.as_str()),
+            "missing imperative replay guard {canonical}"
         );
     }
 }

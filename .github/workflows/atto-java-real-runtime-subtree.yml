@@ -74,3 +74,26 @@ jobs:
           echo 'REAL_JVM_CROSS_ACTOR_TRACE_V2=PASS'
           echo 'ORIGINAL_JAVA_PR_JUNIT_SOURCE=EXECUTED_SCOPED_RUNTIME_MIRROR'
           echo 'FULL_JAVA_SOURCE_TREE=NOT_MIRRORED'
+      - name: Eight independent JUnit processes must reproduce real JVM overlap
+        working-directory: java-runtime
+        run: |
+          set -euo pipefail
+          for iteration in 1 2 3 4 5 6 7 8; do
+            mvn -B -ntp -Dtest=ActorDistinctCarriersOverlapV2Test \
+              -Dores.runtime.carriers=java -Dores.actor.affinity=none surefire:test \
+              > "/tmp/atto-jvm-overlap-$iteration.log"
+            grep -q 'Tests run: 1, Failures: 0, Errors: 0, Skipped: 0' \
+              "/tmp/atto-jvm-overlap-$iteration.log"
+            cp target/actor-two-carrier-graal-v2.json "/tmp/atto-jvm-overlap-$iteration.json"
+            python3 scripts/check_actor_trace_v2.py \
+              --require-backend java --require-subject runtime_host \
+              --require-emission reconstructed_after_quiescence \
+              --min-admitted 2 --require-cross-actor-overlap \
+              "/tmp/atto-jvm-overlap-$iteration.json"
+            if python3 scripts/check_actor_trace_v2.py \
+                --require-parallel-receives "/tmp/atto-jvm-overlap-$iteration.json"; then
+              echo 'INTRA_ACTOR_FALSE_POSITIVE' >&2; exit 1
+            fi
+            echo "REAL_JVM_DISTINCT_ACTOR_OVERLAP_PASS iteration=$iteration"
+          done
+          echo 'EIGHT_INDEPENDENT_JVM_HOST_OVERLAP_RUNS=PASS'

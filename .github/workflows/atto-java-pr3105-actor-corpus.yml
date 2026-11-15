@@ -1,0 +1,73 @@
+name: SHA-exact Java PR3105 expanded actor test corpus
+on:
+  push:
+    branches: [ci/atto-java-pr3105-mirror-stage-20261114]
+    paths:
+      - '.github/workflows/atto-java-pr3105-actor-corpus.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  original-actor-junits:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Verify exact source origin, 2243-blob root manifest and partial actor test inventory
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = '${{ github.sha }}'
+          test "$(git rev-parse HEAD:java-full-source/src/main/java)" = '82b6cdb36f3e27b5418cba0159fe3fecdfdae801'
+          python3 ci/verify-atto-java-mirror.py
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          manifest=json.loads(Path('ci/java-pr3105-source-manifest.json').read_text())
+          source=manifest['source_files']
+          actor=[e for e in source if e['path'].startswith('src/test/java/') and
+                 __import__('re').search(r'(^|/)(Actor|SourceActor|SealedActor|LocalVirtualActor|PrivateActor|ProximateSupervisor|RootExitSupervisor|OresScheduler|Supervisor|StateContainerVirtualActor|UntrustedActor|VirtualActor|PhysicalTurn|RealtimeActor)',e['path'])]
+          assert len(actor)==127, len(actor)
+          assert all(Path('java-full-source',e['path']).is_file() for e in actor)
+          print('SHA_EXACT_ACTOR_JUNIT_SOURCE_FILES=127')
+          PY
+      - uses: actions/setup-java@dded0888837ed1f317902acf8a20df0ad188d165
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+          cache-dependency-path: java-full-source/pom.xml
+      - name: Execute every mirrored original JUnit test (do not silently skip failures)
+        working-directory: java-full-source
+        run: |
+          set -euo pipefail
+          mvn -B -ntp -DtrimStackTrace=false test
+          python3 - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          root=Path('src/test/java')
+          report_root=Path('target/surefire-reports')
+          sources=[p for p in root.rglob('*.java') if '@Test' in p.read_text(encoding='utf-8')]
+          assert len(sources)>=100, f'only {len(sources)} @Test sources'
+          reports=list(report_root.glob('TEST-*.xml'))
+          assert reports,'no executed tests'
+          counts=dict(tests=0,failures=0,errors=0,skipped=0)
+          for p in reports:
+              suite=ET.parse(p).getroot()
+              for key in counts: counts[key]+=int(suite.attrib.get(key,0))
+          assert counts['tests']>=150, counts
+          assert not any(counts[k] for k in ('failures','errors','skipped')), counts
+          missing=[]
+          for src in sources:
+              if src.name.endswith('Test.java'):
+                  name='.'.join(src.relative_to(root).with_suffix('').parts)
+                  if not (report_root/('TEST-'+name+'.xml')).is_file():
+                      missing.append(name)
+          assert not missing, f'unexecuted JUnit test sources: {missing[:30]}'
+          print(f'ORIGINAL_ACTOR_CORPUS_JUNIT_PASS={counts["tests"]}')
+          print(f'ORIGINAL_ACTOR_CORPUS_TEST_SOURCES={len(sources)}')
+          print('SOURCE_ROOT_TREE=STILL_PARTIAL')
+          print('ONLINE_COMPILED_GUEST_TRACE_V2=NOT_ESTABLISHED')
+          PY

@@ -43,11 +43,23 @@ jobs:
             -classpath "target/classes:$cp" -sourcepath src/main/java \
             -d target/test-classes \
             src/test/java/dev/oreslang/runtime/ActorTraceContractIntegrationTest.java \
-            src/test/java/dev/oreslang/runtime/ActorDistinctCarriersOverlapV2Test.java
+            src/test/java/dev/oreslang/runtime/ActorDistinctCarriersOverlapV2Test.java \
+            src/test/java/dev/oreslang/runtime/ActorSerialCarrierSafetyV2Test.java
           java -Dores.runtime.carriers=java -Dores.actor.affinity=none \
             -cp "target/classes:$cp" dev.oreslang.runtime.ActorRuntimeSmoke
           mvn -B -ntp -Dtest=ActorTraceContractIntegrationTest,ActorDistinctCarriersOverlapV2Test,ActorSerialCarrierSafetyV2Test \
             -Dores.runtime.carriers=java -Dores.actor.affinity=none surefire:test
+          python3 - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          for name in ("ActorTraceContractIntegrationTest", "ActorDistinctCarriersOverlapV2Test", "ActorSerialCarrierSafetyV2Test"):
+              path = Path("target/surefire-reports/TEST-dev.oreslang.runtime." + name + ".xml")
+              assert path.is_file(), f"missing executed JUnit receipt: {name}"
+              receipt = ET.parse(path).getroot()
+              assert int(receipt.attrib["tests"]) == 1, f"test not executed: {name}"
+              assert all(int(receipt.attrib[k]) == 0 for k in ("errors", "failures", "skipped")), name
+          print("THREE_REAL_JVM_JUNIT_TESTS_EXECUTED=PASS")
+          PY
           test -s target/actor-trace-graal-v2.json
           python3 scripts/check_actor_trace_v2.py \
             --require-backend java --require-subject runtime_host \

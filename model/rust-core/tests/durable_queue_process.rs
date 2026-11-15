@@ -6,9 +6,12 @@ use atto_rmq_classic_model::wal::WalOracle;
 use std::fs;
 use std::io::{BufRead, BufReader};
 use std::os::unix::fs::PermissionsExt;
+use std::os::unix::process::ExitStatusExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::mpsc;
+use std::time::Duration;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 static SERIAL: AtomicU64 = AtomicU64::new(0);
@@ -49,20 +52,36 @@ fn sigkill_after_durable_receipt(dir: &Path, mode: &str, receipt: &str) {
         .stderr(Stdio::inherit())
         .spawn()
         .expect("spawn durable owner process");
-    let mut output = String::new();
-    let count = BufReader::new(child.stdout.take().expect("stdout"))
-        .read_line(&mut output)
-        .expect("read durable confirmation");
-    if count == 0 || !output.starts_with(receipt) {
-        let _ = child.kill();
-        let _ = child.wait();
-        panic!("durable child gave no matching receipt: {output:?}");
+
+    // A wedged child must never hold the entire test job indefinitely.
+    // The reader thread owns the pipe and exits once the parent kills/reaps.
+    let stdout = child.stdout.take().expect("child stdout");
+    let (tx, rx) = mpsc::sync_channel(1);
+    let reader = std::thread::spawn(move || {
+        let mut line = String::new();
+        let outcome = BufReader::new(stdout)
+            .read_line(&mut line)
+            .map(|count| (count, line));
+        let _ = tx.send(outcome);
+    });
+    let outcome = rx.recv_timeout(Duration::from_secs(15));
+    // We deliberately kill *before* joining the pipe reader even on failure.
+    // No receipt, delayed receipt, or spontaneous exit counts as a kill test.
+    let alive_at_kill = child.try_wait().expect("inspect child") == None;
+    if alive_at_kill {
+        child.kill().expect("send SIGKILL to durable owner");
     }
-    child.kill().expect("SIGKILL durable owner process");
     let status = child.wait().expect("reap durable owner process");
-    assert!(
-        !status.success(),
-        "process must be killed, not exit normally"
+    reader.join().expect("join stdout reader after process retirement");
+    let (count, output) = outcome
+        .expect("durable child did not produce a receipt before deadline")
+        .expect("read durable confirmation");
+    assert!(count > 0 && output.starts_with(receipt), "wrong receipt: {output:?}");
+    assert!(alive_at_kill, "durable child quit before SIGKILL");
+    assert_eq!(
+        status.signal(),
+        Some(9),
+        "durable child must really terminate by SIGKILL, not other failure"
     );
 }
 

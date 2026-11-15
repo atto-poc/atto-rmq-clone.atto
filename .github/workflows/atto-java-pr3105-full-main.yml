@@ -20,7 +20,7 @@ jobs:
       - name: Check 2,243-file source manifest reconstruction and reject forged blobs
         run: |
           set -euo pipefail
-          test "$(git hash-object ci/verify-atto-java-mirror.py)" = '7b0c082dfc44580fd55b00f73c3201cb3b6369dc'
+          test "$(git hash-object ci/verify-atto-java-mirror.py)" = '723862d5df26124af6ee075f1d3855da8e2ca44c'
           python3 ci/verify-atto-java-mirror.py
           cp ci/java-pr3105-source-manifest.json "$RUNNER_TEMP/source-manifest-original.json"
           trap 'cp "$RUNNER_TEMP/source-manifest-original.json" ci/java-pr3105-source-manifest.json' EXIT

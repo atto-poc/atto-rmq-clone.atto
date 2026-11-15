@@ -27,21 +27,21 @@ jobs:
         with:
           distribution: temurin
           java-version: '25'
-      - name: Compile exact Java runtime subtree and independent actor smoke
+      - name: Compile real SHA-identical Java runtime source and execute original PR JUnit
         working-directory: java-runtime
         run: |
           set -euo pipefail
           java -version
-          mkdir -p /tmp/atto-java-smoke-classes
-          javac --release 21 -Xmaxerrs 60 -d /tmp/atto-java-smoke-classes \
-            -sourcepath src/main/java \
-            ci/ActorRuntimeSmoke.java
-          echo 'JVM_ACTOR_RUNTIME_COMPILED=PASS'
-      - name: Execute real JVM actor handlers and bounded simultaneous overlap
-        working-directory: java-runtime
-        run: |
-          set -euo pipefail
-          java -Dores.runtime.carriers=java -Dores.actor.affinity=none \
-            -cp /tmp/atto-java-smoke-classes dev.oreslang.runtime.ActorRuntimeSmoke
-          echo 'JVM_ACTOR_CARRIER_OVERLAP=PASS'
-          echo 'ACTUAL_JUNIT_FROM_JAVA_PR_3105=NOT_EXECUTED'
+          mvn -B -ntp -Dtest=ActorTraceContractIntegrationTest \
+            -Dores.runtime.carriers=java -Dores.actor.affinity=none test
+          test -s target/actor-trace-graal-v2.json
+          python3 scripts/check_actor_trace_v2.py \
+            --require-backend java --require-subject runtime_host \
+            --require-emission reconstructed_after_quiescence \
+            --min-admitted 24 target/actor-trace-graal-v2.json
+          if python3 scripts/check_actor_trace_v2.py \
+            --require-subject compiled_atto_guest target/actor-trace-graal-v2.json; then
+            echo 'FALSE_GUEST_PROMOTION' >&2; exit 1
+          fi
+          echo 'ORIGINAL_JAVA_PR_JUNIT_SOURCE=EXECUTED_SCOPED_RUNTIME_MIRROR'
+          echo 'FULL_JAVA_SOURCE_TREE=NOT_MIRRORED'

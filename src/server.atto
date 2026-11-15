@@ -100,9 +100,9 @@ pub fnc content_frames(int channel, Bytes props, Bytes body, int frame_max): Byt
   val int chunk = frame_max - 8;
   let int at = 0;
   loop {
-    if at >= body.size() then break; fi
+    do if at >= body.size() then break; fi
     let int limit = at + chunk;
-    if limit > body.size() then limit = body.size(); fi
+    do if limit > body.size() then limit = body.size(); fi
     parts.add(frame(3, channel, body.slice(at, limit)));
     at = limit;
   }
@@ -258,8 +258,8 @@ pub async fnc broker(Channel<Tuple[int, int, int, Bytes, Bytes, Bytes, Bytes, in
       let int found = -1;
       let int i = 0;
       loop {
-        if i == ex_name.size then break; fi
-        if a.equals(ex_name[i]) then found = i; break; fi
+        do if i == ex_name.size then break; fi
+        do if a.equals(ex_name[i]) then found = i; break; fi
         i = i + 1;
       }
       let int kind = 0;
@@ -289,8 +289,8 @@ pub async fnc broker(Channel<Tuple[int, int, int, Bytes, Bytes, Bytes, Bytes, in
       let int found = -1;
       let int i = 0;
       loop {
-        if i == q_name.size then break; fi
-        if q_live.get(i) && name.equals(q_name[i]) then found = i; break; fi
+        do if i == q_name.size then break; fi
+        do if q_live.get(i) && name.equals(q_name[i]) then found = i; break; fi
         i = i + 1;
       }
       if found == -1 && Integer.rem(n, 2) == 1 then
@@ -311,8 +311,8 @@ pub async fnc broker(Channel<Tuple[int, int, int, Bytes, Bytes, Bytes, Bytes, in
         let int consumers = 0;
         let int k = 0;
         loop {
-          if k == c_tag.size then break; fi
-          if c_live.get(k) && c_queue.get(k) == found then consumers = consumers + 1; fi
+          do if k == c_tag.size then break; fi
+          do if c_live.get(k) && c_queue.get(k) == found then consumers = consumers + 1; fi
           k = k + 1;
         }
         if Integer.rem(n, 32) < 16 then
@@ -327,15 +327,15 @@ pub async fnc broker(Channel<Tuple[int, int, int, Bytes, Bytes, Bytes, Bytes, in
       let bool ex_ok = false;
       let int i = 0;
       loop {
-        if i == ex_name.size then break; fi
-        if b.equals(ex_name[i]) then ex_ok = true; break; fi
+        do if i == ex_name.size then break; fi
+        do if b.equals(ex_name[i]) then ex_ok = true; break; fi
         i = i + 1;
       }
       let bool q_ok = false;
       i = 0;
       loop {
-        if i == q_name.size then break; fi
-        if q_live.get(i) && a.equals(q_name[i]) then q_ok = true; break; fi
+        do if i == q_name.size then break; fi
+        do if q_live.get(i) && a.equals(q_name[i]) then q_ok = true; break; fi
         i = i + 1;
       }
       if !ex_ok || !q_ok then
@@ -350,8 +350,8 @@ pub async fnc broker(Channel<Tuple[int, int, int, Bytes, Bytes, Bytes, Bytes, in
       let int ex = -1;
       let int i = 0;
       loop {
-        if i == ex_name.size then break; fi
-        if a.equals(ex_name[i]) then ex = i; break; fi
+        do if i == ex_name.size then break; fi
+        do if a.equals(ex_name[i]) then ex = i; break; fi
         i = i + 1;
       }
       if ex == -1 then
@@ -361,7 +361,7 @@ pub async fnc broker(Channel<Tuple[int, int, int, Bytes, Bytes, Bytes, Bytes, in
         let mut List<int> targets = [];
         let int j = 0;
         loop {
-          if j == b_ex.size then break; fi
+          do if j == b_ex.size then break; fi
           if a.equals(b_ex[j]) then
             let bool hit = false;
             if kind == 2 then hit = true; fi
@@ -370,13 +370,13 @@ pub async fnc broker(Channel<Tuple[int, int, int, Bytes, Bytes, Bytes, Bytes, in
             if hit then
               let int q = 0;
               loop {
-                if q == q_name.size then break; fi
+                do if q == q_name.size then break; fi
                 if q_live.get(q) && q_name[q].equals(b_queue[j]) then
                   let bool already = false;
                   let int t = 0;
                   loop {
-                    if t == targets.size then break; fi
-                    if targets.get(t) == q then already = true; break; fi
+                    do if t == targets.size then break; fi
+                    do if targets.get(t) == q then already = true; break; fi
                     t = t + 1;
                   }
                   if !already then targets.add(q); fi
@@ -389,7 +389,7 @@ pub async fnc broker(Channel<Tuple[int, int, int, Bytes, Bytes, Bytes, Bytes, in
         }
         let int t = 0;
         loop {
-          if t == targets.size then break; fi
+          do if t == targets.size then break; fi
           val int q = targets.get(t);
           m_queue.add(q);
           m_state.add(0);
@@ -422,8 +422,8 @@ pub async fnc broker(Channel<Tuple[int, int, int, Bytes, Bytes, Bytes, Bytes, in
       let int q = -1;
       let int i = 0;
       loop {
-        if i == q_name.size then break; fi
-        if q_live.get(i) && a.equals(q_name[i]) then q = i; break; fi
+        do if i == q_name.size then break; fi
+        do if q_live.get(i) && a.equals(q_name[i]) then q = i; break; fi
         i = i + 1;
       }
       if q == -1 then
@@ -450,7 +450,7 @@ pub async fnc broker(Channel<Tuple[int, int, int, Bytes, Bytes, Bytes, Bytes, in
     elseif op == 6 then
       let int i = 0;
       loop {
-        if i == c_tag.size then break; fi
+        do if i == c_tag.size then break; fi
         if c_live.get(i) && c_conn.get(i) == conn && a.equals(c_tag[i]) then c_live.set(i, false); fi
         i = i + 1;
       }

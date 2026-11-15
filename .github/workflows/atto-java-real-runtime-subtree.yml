@@ -20,6 +20,12 @@ jobs:
           test "$(git rev-parse HEAD)" = '${{ github.sha }}'
           test "$(git rev-parse HEAD:java-runtime/src/main/java/dev/oreslang/runtime)" = '205c6e96a747e97325ec1f19347d37e54292c877'
           test "$(git ls-tree -r HEAD:java-runtime/src/main/java/dev/oreslang/runtime | wc -l)" -eq 203
+          test "$(git hash-object java-runtime/src/test/java/dev/oreslang/runtime/ActorTraceContractIntegrationTest.java)" = 'eddac0c94ec1039f401b2ff69bf4a85a7eb25c17'
+          test "$(git hash-object java-runtime/src/test/java/dev/oreslang/runtime/ActorDistinctCarriersOverlapV2Test.java)" = '9ff327f1d221a31ecb2cc850f21680c7dcfac1ec'
+          test "$(git hash-object java-runtime/src/test/java/dev/oreslang/runtime/ActorSerialCarrierSafetyV2Test.java)" = '0d62824abab6f4b72975e3ac0d671a5d4e9fc9cc'
+          test "$(git hash-object java-runtime/scripts/check_actor_trace_v2.py)" = '02a42b5781947b87af0ee868aab177031d48d41a'
+          test "$(git hash-object java-runtime/contracts/actor-trace-v2.json)" = '732cf613c10a49bc75280f31ecfe6559614d4702'
+          echo 'ALL_THREE_JUNIT_SOURCES_AND_V2_VERIFIER_EXACT=PASS'
           echo 'JAVA_RUNTIME_203_EXACT_SOURCE_TREE=PASS'
           echo 'ORIGINAL_SOURCE_HEAD=5eb0636fbe233acfed749c4c2844c0d18f664760'
           echo 'COMPLETE_JAVA_SOURCE_TREE=NOT_MIRRORED'

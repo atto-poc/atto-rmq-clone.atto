@@ -49,6 +49,38 @@ fn durable_flag_is_rejected_before_any_queue_or_exchange_mutation() {
 }
 
 #[test]
+fn durable_reader_fences_channel_before_any_broker_dispatch() {
+    let reader = SOURCE
+        .split("pub async fnc reader(")
+        .nth(1)
+        .expect("native reader must exist");
+    for (method, next, command, id) in [
+        (
+            "elseif class_id == 40 && method_id == 10 then",
+            "elseif class_id == 50 && method_id == 10 then",
+            "await ask(requests, 1,",
+            "40, 10",
+        ),
+        (
+            "elseif class_id == 50 && method_id == 10 then",
+            "elseif class_id == 50 && method_id == 20 then",
+            "await ask(requests, 2,",
+            "50, 10",
+        ),
+    ] {
+        let from = reader.find(method).expect("missing declare parser");
+        let tail = &reader[from..];
+        let branch = &tail[..tail.find(next).expect("missing following method")];
+        let reject = branch.find("if Integer.rem(bits, 4) >= 2 then").unwrap();
+        let close = branch.find("open.set(channel, false);").unwrap();
+        let frame = branch.find("channel_close(channel, 540,").unwrap();
+        let dispatch = branch.find(command).unwrap();
+        assert!(reject < close && close < frame && frame < dispatch);
+        assert!(branch.contains(id), "close reply must identify declare method");
+    }
+}
+
+#[test]
 fn amqp_declare_bit_fence_preserves_other_flag_combinations() {
     // Both declare methods encode passive=1,durable=2,exclusive=4,
     // auto-delete=8,nowait=16. Rejection may not depend on other flags.

@@ -33,6 +33,13 @@ jobs:
           java-version: '25'
           cache: maven
           cache-dependency-path: java-full-source/pom.xml
+      - name: Install audited solver dependency for original SMT JUnit tests
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y z3
+          command -v z3
+          z3 --version
       - name: Run entire unmodified Java Maven clean verify lifecycle
         working-directory: java-full-source
         run: |
@@ -63,9 +70,13 @@ jobs:
           missing=[]
           for src in tests:
               if src.name.endswith('Test.java') and re.search(r'@Test\b', src.read_text()):
-                  name='.'.join(src.relative_to(Path('src/test/java')).with_suffix('').parts)
+                  source=src.read_text(encoding='utf-8')
+                  declared=re.search(r'^\\s*package\\s+([A-Za-z_][A-Za-z_0-9.]*)\\s*;',source,re.M)
+                  assert declared, 'test source missing Java package: '+str(src)
+                  name=declared.group(1)+'.'+src.stem
                   if not (Path('target/surefire-reports')/('TEST-'+name+'.xml')).is_file():
                       missing.append(name)
+          print('FULL_SUITE_TEST_CLASS_REPORT_GAPS='+str(missing))
           assert not missing, 'test classes absent from XML: '+str(missing[:30])
           assert totals['tests']>=813, 'vacuous full suite: '+str(totals)
           assert all(totals[k]==0 for k in ('failures','errors','skipped')), totals

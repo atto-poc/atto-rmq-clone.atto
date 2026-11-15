@@ -110,7 +110,10 @@ impl QueueState {
         if event.kind == Kind::Begin {
             if event.id != 0
                 || event.generation
-                    != self.generation.checked_add(1).ok_or_else(|| invalid("epoch overflow"))?
+                    != self
+                        .generation
+                        .checked_add(1)
+                        .ok_or_else(|| invalid("epoch overflow"))?
             {
                 return Err(invalid("nonmonotonic durable queue generation"));
             }
@@ -199,7 +202,10 @@ impl DurableQueueOwner {
         for record in records {
             state.apply(Event::decode(&record)?)?;
         }
-        let next_generation = state.generation.checked_add(1).ok_or_else(|| invalid("epoch overflow"))?;
+        let next_generation = state
+            .generation
+            .checked_add(1)
+            .ok_or_else(|| invalid("epoch overflow"))?;
         let mut owner = Self { wal, state };
         owner.persist(Event {
             kind: Kind::Begin,
@@ -221,7 +227,10 @@ impl DurableQueueOwner {
     }
     fn check_generation(&self, expected: u64) -> io::Result<()> {
         if self.state.generation == 0 || self.state.generation != expected {
-            return Err(io::Error::new(ErrorKind::PermissionDenied, "stale queue generation"));
+            return Err(io::Error::new(
+                ErrorKind::PermissionDenied,
+                "stale queue generation",
+            ));
         }
         Ok(())
     }

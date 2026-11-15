@@ -1,0 +1,51 @@
+name: Java PR3105 exact-source actor lifetime critical checks
+on:
+  push:
+    branches: [ci/atto-java-pr3105-mirror-stage-20261114]
+    paths:
+      - '.github/workflows/atto-java-pr3105-actor-critical-regressions.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  actor-critical:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Require complete SHA-exact original Java source root
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD:java-full-source)" = '060ec9a65106e5c62d43b73adff1e9f35080290c'
+          python3 ci/verify-atto-java-mirror.py
+      - uses: actions/setup-java@dded0888837ed1f317902acf8a20df0ad188d165
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+          cache-dependency-path: java-full-source/pom.xml
+      - name: Run actor memory refund, borrowed future cancellation, GC domains and mutex isolation
+        working-directory: java-full-source
+        run: |
+          set -euo pipefail
+          mvn -B -ntp -Dtest=ActorPublisherScopedObservationTest,FutureObservationRetentionTest,RuntimeGarbageCollectorTest,MutexRuntimeTest test
+          python3 - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          expected = {
+            'dev.oreslang.runtime.ActorPublisherScopedObservationTest': 3,
+            'dev.oreslang.runtime.FutureObservationRetentionTest': 4,
+            'dev.oreslang.runtime.RuntimeGarbageCollectorTest': 26,
+            'dev.oreslang.MutexRuntimeTest': 43,
+          }
+          for name,n in expected.items():
+              path=Path('target/surefire-reports')/('TEST-'+name+'.xml')
+              assert path.is_file(), 'unexecuted JUnit: '+name
+              root=ET.parse(path).getroot()
+              assert int(root.attrib.get('tests',0))==n, (name,root.attrib)
+              assert all(int(root.attrib.get(k,0))==0 for k in ('failures','errors','skipped')), (name,root.attrib)
+          print('SOURCE_ACTOR_CRITICAL_JUNIT_76=PASS')
+          PY

@@ -12,8 +12,9 @@
 // deliveries. The broker is always the last writer to an outbox (it sends the
 // close sentinel), so it never blocks on a connection that has gone away.
 //
-// v1 limits: queues are transient (in memory; `durable` is accepted but not
-// persisted), heartbeats are not negotiated (tune proposes 0), the message
+// v1 limits: queues and exchanges are transient. Durable declarations are
+// rejected with channel.close 540 until durable actor/WAL state is committed;
+// heartbeats are not negotiated (tune proposes 0), the message
 // store is not compacted, auth is PLAIN guest/guest only, no transactions,
 // exchange-to-exchange bindings, priorities, TTLs or dead-lettering.
 
@@ -189,8 +190,8 @@ pub fnc channel_key(int conn, int channel): Bytes {
 // ---- broker task -----------------------------------------------------------
 
 // Request: (op, conn, channel, a, b, c, d, n, m, outbox).
-//  1 EXCHANGE.DECLARE a=name b=type n=flags(1 passive, 16 no-wait)
-//  2 QUEUE.DECLARE    a=name n=flags(1 passive, 16 no-wait)
+//  1 EXCHANGE.DECLARE a=name b=type n=flags(1 passive, 2 durable, 16 no-wait)
+//  2 QUEUE.DECLARE    a=name n=flags(1 passive, 2 durable, 16 no-wait)
 //  3 QUEUE.BIND       a=queue b=exchange c=routing key n=no-wait
 //  4 PUBLISH          a=exchange b=routing key c=properties d=body n=confirm seq m=mandatory
 //  5 CONSUME          a=queue b=tag n=flags(2 no-ack, 8 no-wait) m=frame_max
@@ -255,6 +256,12 @@ pub async fnc broker(Channel<Tuple[int, int, int, Bytes, Bytes, Bytes, Bytes, in
     let mut List<int> to_dispatch = [];
 
     if op == 1 then
+      // No durable exchange topology store exists; reply before any mutation.
+      if Integer.rem(n, 4) >= 2 then
+        await (nb writech outbox, channel_close(channel, 540,
+            "NOT_IMPLEMENTED - durable exchange persistence unavailable", 40, 10));
+        continue;
+      fi
       let int found = -1;
       let int i = 0;
       loop {
@@ -281,6 +288,14 @@ pub async fnc broker(Channel<Tuple[int, int, int, Bytes, Bytes, Bytes, Bytes, in
         if Integer.rem(n, 32) < 16 then await (nb writech outbox, method_frame(channel, 40, 11, Bytes.empty())); fi
       fi
     elseif op == 2 then
+      // Channel.close 540 is mandatory, even when no-wait was requested.
+      // Do not generate a name, mutate topology, or acknowledge a queue which
+      // will vanish on restart.
+      if Integer.rem(n, 4) >= 2 then
+        await (nb writech outbox, channel_close(channel, 540,
+            "NOT_IMPLEMENTED - durable queue WAL unavailable", 50, 10));
+        continue;
+      fi
       let name = a.copy();
       if name.size() == 0 then
         generated = generated + 1;

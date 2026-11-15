@@ -1,0 +1,53 @@
+name: SHA-exact AttoLang Java PR 3105 full production compiler build
+on:
+  push:
+    branches: [ci/atto-java-pr3105-fulltree-v1-20261114]
+    paths:
+      - 'java-full-source/**'
+      - '.github/workflows/atto-java-pr3105-full-main.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  java-production-source:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+      - name: Prove exact original source Java compiler, runtime, resource and native trees
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = '${{ github.sha }}'
+          test "$(git rev-parse HEAD:java-full-source/src/main/java)" = '82b6cdb36f3e27b5418cba0159fe3fecdfdae801'
+          test "$(git ls-tree -r HEAD:java-full-source/src/main/java | wc -l)" -eq 286
+          test "$(git rev-parse HEAD:java-full-source/src/main/java/dev/oreslang/runtime)" = '205c6e96a747e97325ec1f19347d37e54292c877'
+          test "$(git rev-parse HEAD:java-full-source/src/main/resources)" = '080bca4f997a736ea19f9961fc4ac95b5848150b'
+          test "$(git rev-parse HEAD:java-full-source/src/main/c)" = 'f611b88e349068e2fe1589a051a28e96b4178201'
+          test "$(git rev-parse HEAD:java-full-source/stdlib)" = '58624daeecbe848db51cdd40a9da7e309fe69bc5'
+          test "$(git hash-object java-full-source/pom.xml)" = '7ace0b647b2f07e1ed7b771421cc7bd60c2585a3'
+          test "$(git hash-object java-full-source/scripts/build-native-thread.sh)" = '13199140863e2a1995ad6cf613ee481e0f90d759'
+          test "$(git hash-object java-full-source/src/test/java/dev/oreslang/runtime/ActorSerialCarrierSafetyV2Test.java)" = '0d62824abab6f4b72975e3ac0d671a5d4e9fc9cc'
+          echo 'EXACT_ORIGINAL_JAVA_MAIN_286_FILES=PASS'
+          echo 'FULL_REPOSITORY_TREE=NOT_MIRRORED'
+      - uses: actions/setup-java@dded0888837ed1f317902acf8a20df0ad188d165
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+          cache-dependency-path: java-full-source/pom.xml
+      - name: Compile real AttoLang production Java sources, including JNI transport
+        working-directory: java-full-source
+        run: |
+          set -euo pipefail
+          java -version
+          mvn -B -ntp -Dmaven.test.skip=true package
+          test -s target/classes/dev/oreslang/launcher/OresMain.class
+          test -s target/classes/dev/oreslang/runtime/ActorRuntime.class
+          test -s target/native/liboresthread.so
+          echo 'REAL_JAVA_MAIN_MAVEN_COMPILE=PASS'
+          echo 'PRODUCTION_JNI_CARRIERS=COMPILED'
+          echo 'COMPILED_ATTO_GUEST=NOT_EXECUTED'
+          echo 'FULL_JUNIT_SUITE=NOT_EXECUTED'

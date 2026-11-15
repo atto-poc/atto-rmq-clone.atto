@@ -1,0 +1,33 @@
+name: Full-tree Atto cross-actor overlap refinement
+on:
+  push:
+    branches: [ci/atto-conformance-cross-actor-20261114]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  model:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Prove whole original conformance Git tree SHA
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "${{ github.sha }}"
+          test "$(git rev-parse HEAD:exact-conformance)" = '488db0132da987503293be37f19a453ecf372cf2'
+          test "$(git ls-tree -r HEAD:exact-conformance | wc -l)" -eq 73
+          echo 'ORIGIN_SHA=acc8845123585439ae7a697dc14431d4ab5b95f3'
+          echo 'COMPLETE_SOURCE_TREE_MATCH=PASS'
+      - name: Test all trace mutations and existing conformance
+        working-directory: exact-conformance
+        run: |
+          set -euo pipefail
+          python3 -m py_compile bin/check_actor_trace_v2.py tests/test_actor_trace_v2.py
+          python3 -m unittest discover -s tests -p test_actor_trace_v2.py -v
+          python3 -m unittest discover -s tests -p 'test_*.py' -v
+          echo 'CROSS_ACTOR_WITNESS_ORACLE_PASS'
+          echo 'COMPILED_GUEST=NOT_EXECUTED'

@@ -318,7 +318,9 @@ fn failed_manifest_commit_poisons_owner_until_verified_reopen() {
     let d = PrivateDir::new();
     let mut owner = DurableQueueOwner::open(d.path()).unwrap();
     let generation = owner.generation();
-    owner.enqueue(generation, b"committed-before-error").unwrap();
+    owner
+        .enqueue(generation, b"committed-before-error")
+        .unwrap();
     let next = owner.next_id();
     let ready = owner.ready_count();
     let bytes = owner.charged_bytes();
@@ -332,7 +334,9 @@ fn failed_manifest_commit_poisons_owner_until_verified_reopen() {
     assert_eq!(owner.ready_count(), ready);
     assert_eq!(owner.charged_bytes(), bytes);
     assert!(
-        owner.enqueue(generation, b"must-not-retry-poisoned").is_err(),
+        owner
+            .enqueue(generation, b"must-not-retry-poisoned")
+            .is_err(),
         "a failed commit must poison subsequent commands until replay"
     );
     drop(owner);
@@ -349,5 +353,8 @@ fn failed_manifest_commit_poisons_owner_until_verified_reopen() {
     assert_eq!(message.payload, b"committed-before-error");
     assert!(recovered.reserve(new_generation).unwrap().is_none());
     recovered.ack(new_generation, message.id).unwrap();
-    assert_eq!(recovered.enqueue(new_generation, b"after-replay").unwrap(), next);
+    assert_eq!(
+        recovered.enqueue(new_generation, b"after-replay").unwrap(),
+        next
+    );
 }

@@ -2,7 +2,7 @@
 
 ## Native AttoLang AMQP 0-9-1 broker, 2026-11-14 (current)
 
-`src/server.atto` is an AMQP 0-9-1 broker core written entirely in AttoLang: frame codec, handshake, channels, exchanges (direct, fanout, topic), queues, consumers with prefetch, acks/nacks/requeue, `basic.get`, publisher confirms and mandatory returns. It passes **37/37** black-box checks in `tools/amqp-conformance`, the same checks RabbitMQ 4.4.0 passes. Throughput on the Java backend is about 5% of RabbitMQ, far below the 70% target. Queues are in memory only, and LLVM and .NET cannot compile it yet. Evidence and causes: [docs/NATIVE_ATTO_BROKER_2026_11_14.md](docs/NATIVE_ATTO_BROKER_2026_11_14.md).
+`src/server.atto` is an AMQP 0-9-1 broker core written entirely in AttoLang: frame codec, handshake, channels, exchanges (direct, fanout, topic), queues, consumers with prefetch, acks/nacks/requeue, `basic.get`, publisher confirms and mandatory returns. It passes **38/38** black-box checks in `tools/amqp-conformance`, the same checks RabbitMQ 4.4.0 passes. Throughput on the Java backend is about 5% of RabbitMQ, far below the 70% target. Queues are in memory only, and LLVM and .NET cannot compile it yet. Evidence and causes: [docs/NATIVE_ATTO_BROKER_2026_11_14.md](docs/NATIVE_ATTO_BROKER_2026_11_14.md).
 
 The sections below describe the earlier bootstrap (Go reference server, preface-only guest).
 

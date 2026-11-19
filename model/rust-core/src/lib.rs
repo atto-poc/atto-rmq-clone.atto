@@ -1,5 +1,8 @@
 //! Independent deterministic RabbitMQ **classic queue** model.
 //! Test oracle only: no TCP listener, persistence, Raft or native AttoLang execution.
+pub mod raft_gate;
+pub mod wal;
+
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 pub const MAX_MESSAGE_BYTES: usize = 4 * 1024 * 1024;

@@ -55,3 +55,7 @@ cargo clippy --manifest-path tests/rust-wire/Cargo.toml --offline --all-targets 
 ```
 
 The tests exercise actual TCP connections, frame boundary/mutation behavior, multiple AMQP channels, ACK/requeue, duplicate consumers, publish limits, topic bindings, exclusive queue cleanup, and negotiated frame sizes. See [the current audit](docs/audit-2026-11-11.md) for vulnerabilities, fixes and outstanding evidence. Passing these tests **does not** establish native Atto actor, durable classic queue, or Raft quorum functionality.
+
+## Wave 3 WAL oracle (not durable broker storage)
+
+The independent Rust model now includes a checksummed, fsync-and-manifest WAL **oracle** with restart and corruption regressions. See [Wave 3 WAL stage 1](docs/wave3-wal-oracle.md). This is not wired to the native Atto actor engine, does not persist real AMQP topology or settlements, and does **not** authorize durable queue declarations, publisher confirms, or deployment.

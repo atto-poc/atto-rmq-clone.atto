@@ -91,3 +91,27 @@ Use typed operations, explicit state ownership, bounded queues and replaceable I
 
 Layout: `src/` domain/adapters, `tests/` fixtures, `formal/` models, `bench/` workloads, `docs/` evidence. See [spec](https://github.com/atto-lang/atto-spec) and [POC conformance](https://github.com/atto-poc/atto-poc-conformance).
 <!-- /atto-poc-roadmap-v1 -->
+
+<!-- atto-poc-implementation-v2 -->
+## Detailed implementation design (proposed)
+
+### Components and ownership
+Exchange actor, routing table, queue actor, acknowledgment ledger. Typed message contracts, explicit owners, bounded buffers.
+
+### Algorithm and implementation order
+Implement direct exchange first; route to bounded queues; use delivery tags scoped to consumer session, explicit ack/nack and bounded redelivery. Add topic matching and persistence after deterministic routing.
+
+### Executable acceptance workload
+Publish 100 labeled messages to two queues; disconnect consumer before ack, reconnect and verify redelivery; reject invalid ack and queue overflow.
+
+### Formal obligations
+Check routing oracle equivalence, no acknowledged message redelivery within stated session model, and bounded unacked deliveries. Document assumptions, bounds, solver and counterexamples; model results do not certify compiled guests.
+
+### Benchmark
+Routing throughput, fanout cost, redelivery delay and queue memory. Pin workload, source/compiler SHA, environment and actual runner; report raw samples, allocation and peak memory.
+
+### Delivery gates
+- Deterministic Atto fixture and independent oracle; negative cases.
+- Execute real guest, then add persistence/transport and interruption tests as applicable.
+- Formal checks and applicable backend parity; AOT/zero-guest-GC require evidence. Host-only and zero-step CI are not executed guest evidence.
+<!-- /atto-poc-implementation-v2 -->

@@ -91,6 +91,15 @@ impl ClassicQueue {
             max_bytes,
         })
     }
+    /// Discard ready entries only; unsettled deliveries retain ownership and quota.
+    /// Host reference operation, not a durable broker acknowledgment.
+    pub fn purge_ready(&mut self) -> usize {
+        let count = self.ready.len();
+        for message in self.ready.drain(..) {
+            self.bytes -= message.payload.len();
+        }
+        count
+    }
     pub fn ready(&self) -> usize {
         self.ready.len()
     }

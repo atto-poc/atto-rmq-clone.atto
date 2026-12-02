@@ -311,6 +311,16 @@ impl Exchange {
         });
         true
     }
+    /// Remove exactly one binding, preserving other routing keys on the queue.
+    /// Returns false for a missing binding or an implicit default-exchange route.
+    pub fn unbind(&mut self, queue: &str, key: &str) -> bool {
+        if self.kind == ExchangeKind::Default {
+            return false;
+        }
+        let previous = self.bindings.len();
+        self.bindings.retain(|b| b.queue != queue || b.key != key);
+        previous != self.bindings.len()
+    }
     pub fn remove_queue(&mut self, queue: &str) {
         self.bindings.retain(|b| b.queue != queue);
     }

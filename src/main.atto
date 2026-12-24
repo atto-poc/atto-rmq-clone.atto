@@ -17,17 +17,17 @@ define class BrokerCore as
     if prefetch < 0 do
       throw! new Error("prefetch must be nonnegative");
     fi
-    self.prefetch = prefetch;
+    set self.prefetch <- prefetch;
     return;
   }
 
   pub fnc publish(int payload_bytes): int {
     if payload_bytes < 0 do return -1; fi
-    self.next_id = self.next_id + 1;
+    set self.next_id <- self.next_id + 1;
     if self.ready_count >= self.ready.size do self.ready.push(0); fi
     self.ready.set(self.ready_count, self.next_id);
-    self.ready_count = self.ready_count + 1;
-    self.confirms = self.confirms + 1;
+    set self.ready_count <- self.ready_count + 1;
+    set self.confirms <- self.confirms + 1;
     return self.next_id;
   }
 
@@ -38,12 +38,12 @@ define class BrokerCore as
     let int i = 1;
     while i < self.ready_count do
       self.ready.set(i - 1, self.ready.get(i));
-      i = i + 1;
+      set i <- i + 1;
     done
-    self.ready_count = self.ready_count - 1;
+    set self.ready_count <- self.ready_count - 1;
     if self.unsettled_count >= self.unsettled.size do self.unsettled.push(0); fi
     self.unsettled.set(self.unsettled_count, id);
-    self.unsettled_count = self.unsettled_count + 1;
+    set self.unsettled_count <- self.unsettled_count + 1;
     return id;
   }
 
@@ -54,12 +54,12 @@ define class BrokerCore as
         let int j = i;
         while j + 1 < self.unsettled_count do
           self.unsettled.set(j, self.unsettled.get(j + 1));
-          j = j + 1;
+          set j <- j + 1;
         done
-        self.unsettled_count = self.unsettled_count - 1;
+        set self.unsettled_count <- self.unsettled_count - 1;
         return true;
       fi
-      i = i + 1;
+      set i <- i + 1;
     done
     return false;
   }
@@ -68,7 +68,7 @@ define class BrokerCore as
     if !self.ack(id) do return false; fi
     if self.ready_count >= self.ready.size do self.ready.push(0); fi
     self.ready.set(self.ready_count, id);
-    self.ready_count = self.ready_count + 1;
+    set self.ready_count <- self.ready_count + 1;
     return true;
   }
 end

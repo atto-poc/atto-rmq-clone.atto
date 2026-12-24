@@ -12,8 +12,9 @@
 // deliveries. The broker is always the last writer to an outbox (it sends the
 // close sentinel), so it never blocks on a connection that has gone away.
 //
-// v1 limits: queues are transient (in memory; `durable` is accepted but not
-// persisted), heartbeats are not negotiated (tune proposes 0), the message
+// v1 limits: queues and exchanges are transient. Durable declarations are
+// rejected with channel.close 540 until durable actor/WAL state is committed;
+// heartbeats are not negotiated (tune proposes 0), the message
 // store is not compacted, auth is PLAIN guest/guest only, no transactions,
 // exchange-to-exchange bindings, priorities, TTLs or dead-lettering.
 
@@ -189,8 +190,8 @@ pub fnc channel_key(int conn, int channel): Bytes {
 // ---- broker task -----------------------------------------------------------
 
 // Request: (op, conn, channel, a, b, c, d, n, m, outbox).
-//  1 EXCHANGE.DECLARE a=name b=type n=flags(1 passive, 16 no-wait)
-//  2 QUEUE.DECLARE    a=name n=flags(1 passive, 16 no-wait)
+//  1 EXCHANGE.DECLARE a=name b=type n=flags(1 passive, 2 durable, 16 no-wait)
+//  2 QUEUE.DECLARE    a=name n=flags(1 passive, 2 durable, 16 no-wait)
 //  3 QUEUE.BIND       a=queue b=exchange c=routing key n=no-wait
 //  4 PUBLISH          a=exchange b=routing key c=properties d=body n=confirm seq m=mandatory
 //  5 CONSUME          a=queue b=tag n=flags(2 no-ack, 8 no-wait) m=frame_max
@@ -255,6 +256,12 @@ pub async fnc broker(Channel<Tuple[int, int, int, Bytes, Bytes, Bytes, Bytes, in
     let mut List<int> to_dispatch = [];
 
     if op == 1 then
+      // No durable exchange topology store exists; reply before any mutation.
+      if Integer.rem(n, 4) >= 2 then
+        await (nb writech outbox, channel_close(channel, 540,
+            "NOT_IMPLEMENTED - durable exchange persistence unavailable", 40, 10));
+        continue;
+      fi
       let int found = -1;
       let int i = 0;
       loop {
@@ -281,6 +288,14 @@ pub async fnc broker(Channel<Tuple[int, int, int, Bytes, Bytes, Bytes, Bytes, in
         if Integer.rem(n, 32) < 16 then await (nb writech outbox, method_frame(channel, 40, 11, Bytes.empty())); fi
       fi
     elseif op == 2 then
+      // Channel.close 540 is mandatory, even when no-wait was requested.
+      // Do not generate a name, mutate topology, or acknowledge a queue which
+      // will vanish on restart.
+      if Integer.rem(n, 4) >= 2 then
+        await (nb writech outbox, channel_close(channel, 540,
+            "NOT_IMPLEMENTED - durable queue WAL unavailable", 50, 10));
+        continue;
+      fi
       let name = a.copy();
       if name.size() == 0 then
         generated = generated + 1;
@@ -522,8 +537,8 @@ pub async fnc broker(Channel<Tuple[int, int, int, Bytes, Bytes, Bytes, Bytes, in
       let int q = -1;
       let int i = 0;
       loop {
-        if i == q_name.size then break; fi
-        if q_live.get(i) && a.equals(q_name[i]) then q = i; break; fi
+        do if i == q_name.size then break; fi
+        do if q_live.get(i) && a.equals(q_name[i]) then q = i; break; fi
         i = i + 1;
       }
       if q == -1 then
@@ -573,7 +588,7 @@ pub async fnc broker(Channel<Tuple[int, int, int, Bytes, Bytes, Bytes, Bytes, in
       // Drop the channel's (or connection's) consumers; requeue its unacked messages.
       let int i = 0;
       loop {
-        if i == c_tag.size then break; fi
+        do if i == c_tag.size then break; fi
         if c_live.get(i) && c_conn.get(i) == conn && (op == 12 || c_chan.get(i) == channel) then
           c_live.set(i, false);
         fi
@@ -626,8 +641,8 @@ pub async fnc broker(Channel<Tuple[int, int, int, Bytes, Bytes, Bytes, Bytes, in
       let int q = -1;
       let int i = 0;
       loop {
-        if i == q_name.size then break; fi
-        if q_live.get(i) && a.equals(q_name[i]) then q = i; break; fi
+        do if i == q_name.size then break; fi
+        do if q_live.get(i) && a.equals(q_name[i]) then q = i; break; fi
         i = i + 1;
       }
       if q == -1 then
@@ -649,7 +664,7 @@ pub async fnc broker(Channel<Tuple[int, int, int, Bytes, Bytes, Bytes, Bytes, in
           q_live.set(q, false);
           let int k = 0;
           loop {
-            if k == c_tag.size then break; fi
+            do if k == c_tag.size then break; fi
             if c_queue.get(k) == q then c_live.set(k, false); fi
             k = k + 1;
           }
@@ -826,6 +841,9 @@ pub async fnc reader(NioReader input, int conn,
   let int frame_max = 131072;
   // Per-channel state, indexed by channel number.
   let mut List<bool> open = [];
+  // Server-initiated channel.close forbids all new methods until close-ok.
+  // Otherwise a pipelined channel.open could bypass durable rejection.
+  let mut List<bool> closing = [];
   let mut List<int> stage = [];       // 0 idle, 1 awaiting content header, 2 awaiting body
   let mut List<Bytes> pub_ex = [];
   let mut List<Bytes> pub_key = [];
@@ -884,7 +902,7 @@ pub async fnc reader(NioReader input, int conn,
       pos = pos + 8 + size;
       loop {
         if open.size > channel then break; fi
-        open.add(false); stage.add(0);
+        open.add(false); closing.add(false); stage.add(0);
         pub_ex.add(Bytes.empty()); pub_key.add(Bytes.empty()); pub_props.add(Bytes.empty()); pub_body.add(Bytes.empty());
         pub_size.add(0); pub_mandatory.add(0); confirm.add(false); pub_seq.add(0);
       }
@@ -910,6 +928,15 @@ pub async fnc reader(NioReader input, int conn,
       elseif kind == 1 then
         val int class_id = payload.read_u16_be(0);
         val int method_id = payload.read_u16_be(2);
+        // Once this channel receives server channel.close (including 540 for
+        // unsupported durable declarations), all method frames except
+        // channel.close-ok are forbidden, even a pipelined channel.open.
+        do if closing.get(channel) && !(class_id == 20 && method_id == 41) then
+          await (nb writech outbox, method_frame(0, 10, 50,
+              close_args(504, "CHANNEL_ERROR - method before channel.close-ok", class_id, method_id)));
+          finished = true;
+          break;
+        fi
         if class_id == 10 && method_id == 11 then
           // start-ok: client-properties table, mechanism, PLAIN response "\0guest\0guest".
           val int after_props = skip_table(rt borrow payload, 4);
@@ -949,7 +976,9 @@ pub async fnc reader(NioReader input, int conn,
           await ask(requests, 11, conn, channel, Bytes.empty(), Bytes.empty(), Bytes.empty(), Bytes.empty(), 0, 0, outbox);
           await (nb writech outbox, method_frame(channel, 20, 41, Bytes.empty()));
         elseif class_id == 20 && method_id == 41 then
-          // close-ok for a channel the broker closed with an error.
+          // Complete the server-initiated error-close handshake; only then
+          // may the client open this channel number again.
+          closing.set(channel, false);
           open.set(channel, false);
           await ask(requests, 11, conn, channel, Bytes.empty(), Bytes.empty(), Bytes.empty(), Bytes.empty(), 0, 0, outbox);
         elseif !open.get(channel) then
@@ -960,11 +989,29 @@ pub async fnc reader(NioReader input, int conn,
           [const name, const at1] = read_shortstr(rt borrow payload, 6);
           [const kind_name, const at2] = read_shortstr(rt borrow payload, at1);
           val int bits = payload.byte_at(at2);
-          await ask(requests, 1, conn, channel, name, kind_name, Bytes.empty(), Bytes.empty(), bits, 0, outbox);
+          if Integer.rem(bits, 4) >= 2 then
+            // Fence the channel immediately: pipelined methods must not
+            // mutate transient topology after a rejected durable declare.
+            open.set(channel, false);
+            closing.set(channel, true);
+            stage.set(channel, 0);
+            await (nb writech outbox, channel_close(channel, 540,
+                "NOT_IMPLEMENTED - durable exchange persistence unavailable", 40, 10));
+          else
+            await ask(requests, 1, conn, channel, name, kind_name, Bytes.empty(), Bytes.empty(), bits, 0, outbox);
+          fi
         elseif class_id == 50 && method_id == 10 then
           [const name, const at1] = read_shortstr(rt borrow payload, 6);
           val int bits = payload.byte_at(at1);
-          await ask(requests, 2, conn, channel, name, Bytes.empty(), Bytes.empty(), Bytes.empty(), bits, 0, outbox);
+          if Integer.rem(bits, 4) >= 2 then
+            open.set(channel, false);
+            closing.set(channel, true);
+            stage.set(channel, 0);
+            await (nb writech outbox, channel_close(channel, 540,
+                "NOT_IMPLEMENTED - durable queue WAL unavailable", 50, 10));
+          else
+            await ask(requests, 2, conn, channel, name, Bytes.empty(), Bytes.empty(), Bytes.empty(), bits, 0, outbox);
+          fi
         elseif class_id == 50 && method_id == 20 then
           [const queue, const at1] = read_shortstr(rt borrow payload, 6);
           [const exchange, const at2] = read_shortstr(rt borrow payload, at1);

@@ -5,36 +5,36 @@
 // Backend-independent scalar guards. This is a subset of a full queue actor.
 define module rmq_fifo_math as
   pub fnc may_publish(int total_messages, int charged_bytes, int payload_bytes): bool {
-    if total_messages < 0 then
+    if total_messages < 0 do
       return false;
     fi
-    if total_messages >= 10000 then
+    if total_messages >= 10000 do
       return false;
     fi
-    if charged_bytes < 0 then
+    if charged_bytes < 0 do
       return false;
     fi
-    if payload_bytes < 0 then
+    if payload_bytes < 0 do
       return false;
     fi
-    if payload_bytes > 4194304 then
+    if payload_bytes > 4194304 do
       return false;
     fi
     // Check subtraction before addition to avoid signed integer overflow.
-    if charged_bytes > 16777216 - payload_bytes then
+    if charged_bytes > 16777216 - payload_bytes do
       return false;
     fi
     return true;
   }
 
   pub fnc can_deliver(int unsettled_for_channel, int prefetch): bool {
-    if unsettled_for_channel < 0 then
+    if unsettled_for_channel < 0 do
       return false;
     fi
-    if prefetch < 0 then
+    if prefetch < 0 do
       return false;
     fi
-    if prefetch == 0 then
+    if prefetch == 0 do
       return true;
     fi
     return unsettled_for_channel < prefetch;

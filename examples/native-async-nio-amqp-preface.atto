@@ -20,63 +20,63 @@ pub suspends fnc main(): void {
   // TCP is a stream: an 8-byte preface may require up to 8 reads.
   // Bounded by <=8 read calls, <=8 buffered bytes and NIO2 per-read timeout.
   let mut List<int> header = [];
-  for attempt in 0..8 {
-    if header.size < 8 then
+  for attempt in 0..8 do
+    if header.size < 8 do
       val fragment = await socket.read_bytes_async(8 - header.size);
-      if fragment.size == 0 then
+      if fragment.size == 0 do
         await socket.close_async();
         await listener.close_async();
         return;
       fi
-      for j in 0..fragment.size {
+      for j in 0..fragment.size do
         header.add(fragment.get(j));
-      }
+      done
     fi
-  }
+  done
 
-  if header.size != 8 then
+  if header.size != 8 do
     await socket.close_async();
     await listener.close_async();
     return;
   fi
 
   // Reject malformed/unsupported headers before any actor mail is sent.
-  if header.get(0) != 65 then
+  if header.get(0) != 65 do
     await socket.close_async();
     await listener.close_async();
     return;
   fi
-  if header.get(1) != 77 then
+  if header.get(1) != 77 do
     await socket.close_async();
     await listener.close_async();
     return;
   fi
-  if header.get(2) != 81 then
+  if header.get(2) != 81 do
     await socket.close_async();
     await listener.close_async();
     return;
   fi
-  if header.get(3) != 80 then
+  if header.get(3) != 80 do
     await socket.close_async();
     await listener.close_async();
     return;
   fi
-  if header.get(4) != 0 then
+  if header.get(4) != 0 do
     await socket.close_async();
     await listener.close_async();
     return;
   fi
-  if header.get(5) != 0 then
+  if header.get(5) != 0 do
     await socket.close_async();
     await listener.close_async();
     return;
   fi
-  if header.get(6) != 9 then
+  if header.get(6) != 9 do
     await socket.close_async();
     await listener.close_async();
     return;
   fi
-  if header.get(7) != 1 then
+  if header.get(7) != 1 do
     await socket.close_async();
     await listener.close_async();
     return;
@@ -88,7 +88,7 @@ pub suspends fnc main(): void {
   worker.send(header);
   val received = (await worker.outputs.next()).value.unwrap();
   val admitted = received.value;
-  if admitted.size != 8 then
+  if admitted.size != 8 do
     await socket.close_async();
     await listener.close_async();
     await worker.get_done();

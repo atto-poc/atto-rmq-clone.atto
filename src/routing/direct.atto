@@ -5,7 +5,7 @@
 // Default/direct exchange predicates; byte/string encoding rules need native tests.
 define module rmq_direct as
   pub fnc matches(string binding_key, string routing_key): bool {
-    if binding_key == routing_key then
+    if binding_key == routing_key do
       return true;
     fi
     return false;

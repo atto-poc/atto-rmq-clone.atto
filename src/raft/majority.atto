@@ -5,16 +5,16 @@
 // Math-only Raft entry: this is NOT an implemented consensus algorithm.
 define module rmq_raft_majority as
   pub fnc has_quorum(int voters, int acks): bool {
-    if voters < 1 then
+    if voters < 1 do
       return false;
     fi
-    if acks < 1 then
+    if acks < 1 do
       return false;
     fi
-    if acks > voters then
+    if acks > voters do
       return false;
     fi
-    if acks * 2 > voters then
+    if acks * 2 > voters do
       return true;
     fi
     return false;

@@ -6,30 +6,30 @@
 // Each backend must compile/execute its own conformance vectors.
 define module rmq_limits as
   pub fnc frame_length_ok(int length): bool {
-    if length < 0 then
+    if length < 0 do
       return false;
     fi
-    if length > 131064 then
+    if length > 131064 do
       return false;
     fi
     return true;
   }
 
   pub fnc body_length_ok(int length): bool {
-    if length < 0 then
+    if length < 0 do
       return false;
     fi
-    if length > 4194304 then
+    if length > 4194304 do
       return false;
     fi
     return true;
   }
 
   pub fnc amqp_channel_ok(int channel): bool {
-    if channel < 1 then
+    if channel < 1 do
       return false;
     fi
-    if channel > 32 then
+    if channel > 32 do
       return false;
     fi
     return true;

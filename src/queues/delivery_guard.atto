@@ -5,16 +5,16 @@
 // Scalar envelope predicate; runtime also must validate opaque actor generations.
 define module rmq_delivery_guard as
   pub fnc same_channel(int owner, int owner_generation, int supplied, int supplied_generation): bool {
-    if owner < 1 then
+    if owner < 1 do
       return false;
     fi
-    if owner_generation < 1 then
+    if owner_generation < 1 do
       return false;
     fi
-    if supplied < 1 then
+    if supplied < 1 do
       return false;
     fi
-    if supplied_generation < 1 then
+    if supplied_generation < 1 do
       return false;
     fi
     return owner == supplied && owner_generation == supplied_generation;

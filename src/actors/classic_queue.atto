@@ -76,3 +76,11 @@ critical mtd (ClassicQueueActor q) publish(int payload_bytes): int {
     });
     return self.handle_state(critical-read |s| -> s.next_message_id);
 }
+
+// Read-only projection for the supervisor and Rust oracle cross-checks:
+// (ready_count, unsettled_count, charged_bytes). Never mutates state.
+critical mtd (ClassicQueueActor q) snapshot_counts(): Tuple<int, int, int> {
+    using state.read(critical |s| -> {
+        return Tuple(s.ready_count, s.unsettled_count, s.charged_bytes);
+    });
+}

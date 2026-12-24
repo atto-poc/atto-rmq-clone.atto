@@ -1,11 +1,25 @@
+// Modernized to AttoLang canonical grammar (atto-spec 2026-12-22) + playground idioms.
+// Target: eventually compile+run; not yet compiler-verified.
 use namespace routing;
 
 // Default/direct exchange predicates; byte/string encoding rules need native tests.
 define module rmq_direct as
-  pub fnc matches(String binding_key, String routing_key): bool {
-    if binding_key == routing_key then
+  pub fnc matches(string binding_key, string routing_key): bool {
+    if binding_key == routing_key do
       return true;
     fi
     return false;
+  }
+
+  // The default exchange routes to the queue named by the routing key;
+  // an empty binding key matches only an empty routing key.
+  pub fnc is_default_exchange(string exchange): bool {
+    return exchange == "";
+  }
+
+  pub fnc exercise(): bool {
+    return matches("orders", "orders") && !matches("orders", "billing") &&
+      matches("", "") && !matches("", "orders") && is_default_exchange("") &&
+      !is_default_exchange("direct");
   }
 end

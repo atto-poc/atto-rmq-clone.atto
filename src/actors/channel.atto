@@ -1,12 +1,17 @@
 use namespace rmq_transport;
 
-// PROPOSED NAMESPACE ACTOR CONTRACT, not a passing native compile fixture.
-
+// Delivery tags and confirms are scoped to ONE logical AMQP 0-9-1 channel.
+// A channel may route to many queues; it never owns mutable queue storage.
+// Mail kinds: 1 open, 2 publish, 3 ack, 4 nack, 5 reserve, 6 close.
+define struct ChannelMail as
+  int kind;
+  int channel;
+  int generation;
+  int count;
+end
 
 declare actor ChannelActor;
 
-// Delivery tags and confirms are scoped to ONE logical AMQP 0-9-1 channel.
-// A channel may route to many queues; it never owns mutable queue storage.
 define state on actor ChannelActor as {
     let int channel_id : 0;
     let int connection_generation : 0;
@@ -18,18 +23,49 @@ define state on actor ChannelActor as {
 }
 
 external mtd (ChannelActor c) init(): void {
+    using state.write(critical |state| -> {
+        state.channel_id = 0;
+        state.connection_generation = 0;
+        state.next_delivery_tag = 0;
+        state.next_publish_seq = 0;
+        state.outstanding_count = 0;
+        state.prefetch_count = 0;
+        state.closing = false;
+    });
     return;
 }
 
 external mtd (ChannelActor c) receive(ActorMail<ChannelMail> mail): void {
-    // Dispatch only after matching connection_generation and owner ActorRef.
-    // ACK/NACK must resolve tags through this actor; cross-channel tags fail.
+    using state.write(critical |state| -> {
+        if mail.value.kind == 1 do
+            state.channel_id = mail.value.channel;
+            state.connection_generation = mail.value.generation;
+            state.next_delivery_tag = 0;
+            state.next_publish_seq = 0;
+            state.outstanding_count = 0;
+            state.closing = false;
+        elif mail.value.kind == 2 && !state.closing do
+            state.next_publish_seq = state.next_publish_seq + 1;
+        elif mail.value.kind == 3 && state.outstanding_count > 0 do
+            state.outstanding_count = state.outstanding_count - 1;
+        elif mail.value.kind == 4 && state.outstanding_count > 0 do
+            state.outstanding_count = state.outstanding_count - 1;
+        elif mail.value.kind == 5 && !state.closing do
+            state.next_delivery_tag = state.next_delivery_tag + 1;
+            state.outstanding_count = state.outstanding_count + 1;
+        elif mail.value.kind == 6 do
+            state.closing = true;
+        fi
+    });
     return;
 }
 
 critical mtd (ChannelActor c) reserve_delivery_tag(): int {
-    // A production implementation atomically increments the actor-owned tag,
-    // links the queue reservation and records a generation-fenced receipt.
-    // This contract intentionally returns no invented tag before lowering.
-    return 0;
+    val int closing = self.handle_state(critical-read |state| -> state.closing ? 1 : 0);
+    if closing != 0 do return 0; fi
+    using state.write(critical |state| -> {
+        state.next_delivery_tag = state.next_delivery_tag + 1;
+        state.outstanding_count = state.outstanding_count + 1;
+    });
+    return self.handle_state(critical-read |state| -> state.next_delivery_tag);
 }

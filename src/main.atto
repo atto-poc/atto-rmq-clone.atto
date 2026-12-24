@@ -1,6 +1,102 @@
-// AttoRMQ native guest entry: fail closed until the broker listener API is wired.
-// This source file is not evidence of a functional AMQP listener.
+// AttoRMQ broker core self-test. The network entry point is server.atto
+// (AMQP 0-9-1 listener on 127.0.0.1:5673); this file exercises the same
+// queue semantics in memory: FIFO publish/reserve, ack settles, nack
+// requeues, prefetch caps outstanding deliveries, and publisher confirms
+// are issued only after a publish is accepted. Logical sizes are tracked
+// explicitly because Array has no pop in the current idiom.
+define class BrokerCore as
+  mut Array<int> ready = [];
+  mut Array<int> unsettled = [];
+  mut int ready_count = 0;
+  mut int unsettled_count = 0;
+  mut int next_id = 0;
+  mut int confirms = 0;
+  mut int prefetch = 0;
+
+  pub fnc set_prefetch(int prefetch): void {
+    if prefetch < 0 do
+      throw! new Error("prefetch must be nonnegative");
+    fi
+    self.prefetch = prefetch;
+    return;
+  }
+
+  pub fnc publish(int payload_bytes): int {
+    if payload_bytes < 0 do return -1; fi
+    self.next_id = self.next_id + 1;
+    if self.ready_count >= self.ready.size do self.ready.push(0); fi
+    self.ready.set(self.ready_count, self.next_id);
+    self.ready_count = self.ready_count + 1;
+    self.confirms = self.confirms + 1;
+    return self.next_id;
+  }
+
+  pub fnc reserve(): int {
+    if self.ready_count == 0 do return -1; fi
+    if self.prefetch != 0 && self.unsettled_count >= self.prefetch do return -1; fi
+    val int id = self.ready.get(0);
+    let int i = 1;
+    while i < self.ready_count do
+      self.ready.set(i - 1, self.ready.get(i));
+      i = i + 1;
+    done
+    self.ready_count = self.ready_count - 1;
+    if self.unsettled_count >= self.unsettled.size do self.unsettled.push(0); fi
+    self.unsettled.set(self.unsettled_count, id);
+    self.unsettled_count = self.unsettled_count + 1;
+    return id;
+  }
+
+  pub fnc ack(int id): bool {
+    let int i = 0;
+    while i < self.unsettled_count do
+      if self.unsettled.get(i) == id do
+        let int j = i;
+        while j + 1 < self.unsettled_count do
+          self.unsettled.set(j, self.unsettled.get(j + 1));
+          j = j + 1;
+        done
+        self.unsettled_count = self.unsettled_count - 1;
+        return true;
+      fi
+      i = i + 1;
+    done
+    return false;
+  }
+
+  pub fnc nack(int id): bool {
+    if !self.ack(id) do return false; fi
+    if self.ready_count >= self.ready.size do self.ready.push(0); fi
+    self.ready.set(self.ready_count, id);
+    self.ready_count = self.ready_count + 1;
+    return true;
+  }
+end
+
+fnc check(bool ok, string scenario): void {
+  if !ok do throw! new Error(scenario); fi
+}
+
+fnc exercise(): void {
+  let BrokerCore broker = new BrokerCore();
+  broker.set_prefetch(2);
+  check(broker.publish(10) == 1, "first publish gets id 1");
+  check(broker.publish(20) == 2, "second publish gets id 2");
+  check(broker.publish(30) == 3, "third publish gets id 3");
+  check(broker.confirms == 3, "one confirm per accepted publish");
+  check(broker.reserve() == 1, "FIFO reserve returns oldest");
+  check(broker.reserve() == 2, "FIFO reserve returns next");
+  check(broker.reserve() == -1, "prefetch caps outstanding deliveries");
+  check(broker.ack(1), "ack settles a delivery");
+  check(broker.reserve() == 3, "ack frees prefetch capacity");
+  check(broker.nack(3), "nack requeues");
+  check(broker.reserve() == 3, "requeued message is redelivered");
+  check(!broker.ack(99), "unknown ack is rejected");
+  check(broker.publish(-1) == -1, "negative payload rejected");
+}
+
 pub fnc main(): int {
-  stdio.println("AttoRMQ native listener is not yet implemented; refusing to start.");
-  return 2;
+  exercise();
+  stdio.println("PASS rmq-broker-core");
+  return 0;
 }

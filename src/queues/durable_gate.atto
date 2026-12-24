@@ -1,3 +1,5 @@
+// Modernized to AttoLang canonical grammar (atto-spec 2026-12-22) + playground idioms.
+// Target: eventually compile+run; not yet compiler-verified.
 use namespace queues;
 
 // Pure, backend-independent admission predicates for the proposed
@@ -8,22 +10,22 @@ define module rmq_durable_gate as
   pub fnc may_commit(int owner_generation, int supplied_generation,
                      bool journal_fsynced, bool manifest_fsynced,
                      bool directory_fsynced, bool state_applied): bool {
-    do if owner_generation < 1 then
+    if owner_generation < 1 do
       return false;
     fi
-    do if supplied_generation != owner_generation then
+    if supplied_generation != owner_generation do
       return false;
     fi
-    do if !journal_fsynced then
+    if !journal_fsynced do
       return false;
     fi
-    do if !manifest_fsynced then
+    if !manifest_fsynced do
       return false;
     fi
-    do if !directory_fsynced then
+    if !directory_fsynced do
       return false;
     fi
-    do if !state_applied then
+    if !state_applied do
       return false;
     fi
     return true;
@@ -31,18 +33,38 @@ define module rmq_durable_gate as
 
   pub fnc may_replay(int committed_offset, int actual_file_bytes,
                      bool manifest_valid, bool record_checksums_valid): bool {
-    do if committed_offset < 8 then
+    if committed_offset < 8 do
       return false;
     fi
-    do if actual_file_bytes < committed_offset then
+    if actual_file_bytes < committed_offset do
       return false;
     fi
-    do if !manifest_valid then
+    if !manifest_valid do
       return false;
     fi
-    do if !record_checksums_valid then
+    if !record_checksums_valid do
       return false;
     fi
     return true;
+  }
+
+  // A durable publish may be confirmed only when the commit gate and the
+  // replay gate both pass for the same generation.
+  pub fnc may_confirm_durable(int owner_generation, int supplied_generation,
+                              bool journal_fsynced, bool manifest_fsynced,
+                              bool directory_fsynced, bool state_applied,
+                              int committed_offset, int actual_file_bytes,
+                              bool manifest_valid, bool record_checksums_valid): bool {
+    return may_commit(owner_generation, supplied_generation, journal_fsynced,
+        manifest_fsynced, directory_fsynced, state_applied) &&
+      may_replay(committed_offset, actual_file_bytes, manifest_valid, record_checksums_valid);
+  }
+
+  pub fnc exercise(): bool {
+    return may_commit(1, 1, true, true, true, true) &&
+      !may_commit(1, 2, true, true, true, true) &&
+      may_replay(8, 8, true, true) && !may_replay(8, 7, true, true) &&
+      may_confirm_durable(1, 1, true, true, true, true, 8, 8, true, true) &&
+      !may_confirm_durable(1, 1, true, true, false, true, 8, 8, true, true);
   }
 end

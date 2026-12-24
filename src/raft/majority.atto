@@ -1,20 +1,37 @@
+// Modernized to AttoLang canonical grammar (atto-spec 2026-12-22) + playground idioms.
+// Target: eventually compile+run; not yet compiler-verified.
 use namespace raft;
 
 // Math-only Raft entry: this is NOT an implemented consensus algorithm.
 define module rmq_raft_majority as
   pub fnc has_quorum(int voters, int acks): bool {
-    do if voters < 1 then
+    if voters < 1 do
       return false;
     fi
-    do if acks < 1 then
+    if acks < 1 do
       return false;
     fi
-    do if acks > voters then
+    if acks > voters do
       return false;
     fi
-    do if acks * 2 > voters then
+    if acks * 2 > voters do
       return true;
     fi
     return false;
+  }
+
+  pub fnc quorum_size(int voters): int {
+    if voters < 1 do return -1; fi
+    return voters / 2 + 1;
+  }
+
+  pub fnc is_leader_elected(int voters, int acks): bool {
+    return has_quorum(voters, acks);
+  }
+
+  pub fnc exercise(): bool {
+    return has_quorum(3, 2) && !has_quorum(3, 1) && has_quorum(4, 3) &&
+      !has_quorum(4, 2) && quorum_size(3) == 2 && quorum_size(4) == 3 &&
+      quorum_size(0) == -1 && is_leader_elected(5, 3);
   }
 end

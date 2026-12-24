@@ -1,3 +1,5 @@
+// Modernized to AttoLang canonical grammar (atto-spec 2026-12-22) + playground idioms.
+// Target: eventually compile+run; not yet compiler-verified.
 use namespace queues;
 
 // Backend-independent scalar guards. This is a subset of a full queue actor.
@@ -36,5 +38,21 @@ define module rmq_fifo_math as
       return true;
     fi
     return unsettled_for_channel < prefetch;
+  }
+
+  // Publish and deliver are independent gates; both must pass.
+  pub fnc may_publish_and_deliver(int total_messages, int charged_bytes,
+                                  int payload_bytes, int unsettled_for_channel,
+                                  int prefetch): bool {
+    return may_publish(total_messages, charged_bytes, payload_bytes) &&
+      can_deliver(unsettled_for_channel, prefetch);
+  }
+
+  pub fnc exercise(): bool {
+    return may_publish(0, 0, 1) && !may_publish(10000, 0, 1) &&
+      !may_publish(0, 16777216, 1) && can_deliver(0, 1) &&
+      !can_deliver(1, 1) && can_deliver(99, 0) &&
+      may_publish_and_deliver(0, 0, 1, 0, 1) &&
+      !may_publish_and_deliver(0, 0, 1, 1, 1);
   }
 end

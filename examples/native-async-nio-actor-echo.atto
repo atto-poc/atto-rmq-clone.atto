@@ -1,8 +1,10 @@
-use namespace examples;
+// Modernized to AttoLang canonical grammar (atto-spec 2026-12-22) + playground idioms.
+// Target: eventually compile+run; not yet compiler-verified.
+// (namespace header removed: canonical grammar has no use-namespace)
 
 // Experimental Atto Java/GraalVM async NIO actor TCP smoke.
 // Uses legacy inline actor syntax ONLY to probe real async guest networking
-// while namespace + external mtd + sealed state execution remains unavailable.
+// while namespace + external fnc + sealed state execution remains unavailable.
 // Do not substitute this actor body syntax into production broker actors.
 // Target compiler: Java PR #2894, NOT merged/main parity as of 2026-11-11.
 define actor BinaryEchoSmokeActor as
@@ -13,7 +15,7 @@ define actor BinaryEchoSmokeActor as
   }
 end
 
-pub async routine main(): void {
+pub suspends fnc main(): void {
   val worker = spawn BinaryEchoSmokeActor();
   await worker.get_ready();
   val listener = await network.listen_async("127.0.0.1", 15673);

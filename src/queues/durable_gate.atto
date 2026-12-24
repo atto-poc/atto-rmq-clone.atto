@@ -1,4 +1,6 @@
-use namespace queues;
+// Modernized to AttoLang canonical grammar (atto-spec 2026-12-22) + playground idioms.
+// Target: eventually compile+run; not yet compiler-verified.
+// (namespace header removed: canonical grammar has no use-namespace)
 
 // Pure, backend-independent admission predicates for the proposed
 // DurableClassicQueueActor. This file does NOT implement file I/O or bind to
@@ -8,22 +10,22 @@ define module rmq_durable_gate as
   pub fnc may_commit(int owner_generation, int supplied_generation,
                      bool journal_fsynced, bool manifest_fsynced,
                      bool directory_fsynced, bool state_applied): bool {
-    do if owner_generation < 1 then
+    if owner_generation < 1 then
       return false;
     fi
-    do if supplied_generation != owner_generation then
+    if supplied_generation != owner_generation then
       return false;
     fi
-    do if !journal_fsynced then
+    if !journal_fsynced then
       return false;
     fi
-    do if !manifest_fsynced then
+    if !manifest_fsynced then
       return false;
     fi
-    do if !directory_fsynced then
+    if !directory_fsynced then
       return false;
     fi
-    do if !state_applied then
+    if !state_applied then
       return false;
     fi
     return true;
@@ -31,16 +33,16 @@ define module rmq_durable_gate as
 
   pub fnc may_replay(int committed_offset, int actual_file_bytes,
                      bool manifest_valid, bool record_checksums_valid): bool {
-    do if committed_offset < 8 then
+    if committed_offset < 8 then
       return false;
     fi
-    do if actual_file_bytes < committed_offset then
+    if actual_file_bytes < committed_offset then
       return false;
     fi
-    do if !manifest_valid then
+    if !manifest_valid then
       return false;
     fi
-    do if !record_checksums_valid then
+    if !record_checksums_valid then
       return false;
     fi
     return true;

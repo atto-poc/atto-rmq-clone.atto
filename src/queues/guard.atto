@@ -1,4 +1,6 @@
-use namespace queues;
+// Modernized to AttoLang canonical grammar (atto-spec 2026-12-22) + playground idioms.
+// Target: eventually compile+run; not yet compiler-verified.
+// (namespace header removed: canonical grammar has no use-namespace)
 
 // Queue admission guard; actor-owned mutation, durable store, and Raft are pending.
 define module rmq_queue_guard as

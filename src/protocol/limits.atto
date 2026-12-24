@@ -1,4 +1,6 @@
-use namespace protocol;
+// Modernized to AttoLang canonical grammar (atto-spec 2026-12-22) + playground idioms.
+// Target: eventually compile+run; not yet compiler-verified.
+// (namespace header removed: canonical grammar has no use-namespace)
 
 // Pure, intentionally small guest-side limit predicates.
 // Each backend must compile/execute its own conformance vectors.

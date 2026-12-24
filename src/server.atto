@@ -1,3 +1,5 @@
+// Modernized to AttoLang canonical grammar (atto-spec 2026-12-22) + playground idioms.
+// Target: eventually compile+run; not yet compiler-verified.
 // AttoRMQ: native AttoLang AMQP 0-9-1 broker core (spec chapter 26 primitives).
 //
 // Everything protocol-level is AttoLang: protocol header, frame codec, the
@@ -30,15 +32,15 @@ pub fnc decimal(int value): Bytes {
   let bool started = false;
   let int p = 0;
   loop {
-    do if p == powers.size then break; fi
+    if p == powers.size then break; fi
     val int power = powers.get(p);
     let int digit = 0;
     loop {
-      do if n < power then break; fi
+      if n < power then break; fi
       n = n - power;
       digit = digit + 1;
     }
-    do if digit > 0 || started || power == 1 then
+    if digit > 0 || started || power == 1 then
       digits.add(48 + digit);
       started = true;
     fi
@@ -79,12 +81,12 @@ pub fnc table_longstr(string name, string value): Bytes {
 
 pub fnc table(Bytes entries): Bytes { return longstr(entries); }
 
-pub fnc read_shortstr(borrow Bytes b, int at): Tuple[Bytes, int] {
+pub fnc read_shortstr(borrow! Bytes b, int at): Tuple[Bytes, int] {
   val int len = b.byte_at(at);
   return (b.slice(at + 1, at + 1 + len), at + 1 + len);
 }
 
-pub fnc skip_table(borrow Bytes b, int at): int {
+pub fnc skip_table(borrow! Bytes b, int at): int {
   return at + 4 + b.read_u32_be(at);
 }
 
@@ -100,9 +102,9 @@ pub fnc content_frames(int channel, Bytes props, Bytes body, int frame_max): Byt
   val int chunk = frame_max - 8;
   let int at = 0;
   loop {
-    do if at >= body.size() then break; fi
+    if at >= body.size() then break; fi
     let int limit = at + chunk;
-    do if limit > body.size() then limit = body.size(); fi
+    if limit > body.size() then limit = body.size(); fi
     parts.add(frame(3, channel, body.slice(at, limit)));
     at = limit;
   }
@@ -125,7 +127,7 @@ pub fnc channel_close(int channel, int code, string reply, int class_id, int met
 // ---- routing ---------------------------------------------------------------
 
 // Word boundaries of a dot-separated key as [start, finish) pairs.
-pub fnc words(borrow Bytes s): List<int> {
+pub fnc words(borrow! Bytes s): List<int> {
   let mut List<int> out = [];
   let int start = 0;
   loop {
@@ -141,11 +143,11 @@ pub fnc words(borrow Bytes s): List<int> {
   }
 }
 
-pub fnc word_is(borrow Bytes s, borrow List<int> w, int i, int c): bool {
+pub fnc word_is(borrow! Bytes s, borrow! List<int> w, int i, int c): bool {
   return w.get(i + 1) - w.get(i) == 1 && s.byte_at(w.get(i)) == c;
 }
 
-pub fnc words_equal(borrow Bytes a, borrow List<int> aw, int ai, borrow Bytes b, borrow List<int> bw, int bi): bool {
+pub fnc words_equal(borrow! Bytes a, borrow! List<int> aw, int ai, borrow! Bytes b, borrow! List<int> bw, int bi): bool {
   val int len = aw.get(ai + 1) - aw.get(ai);
   if len != bw.get(bi + 1) - bw.get(bi) then return false; fi
   let int k = 0;
@@ -157,29 +159,29 @@ pub fnc words_equal(borrow Bytes a, borrow List<int> aw, int ai, borrow Bytes b,
 }
 
 // AMQP topic matching: `*` is exactly one word, `#` is zero or more words.
-pub fnc topic_from(borrow Bytes p, borrow List<int> pw, int pi,
-                   borrow Bytes k, borrow List<int> kw, int ki): bool {
+pub fnc topic_from(borrow! Bytes p, borrow! List<int> pw, int pi,
+                   borrow! Bytes k, borrow! List<int> kw, int ki): bool {
   if pi == pw.size then return ki == kw.size; fi
-  if word_is(rt borrow p, rt borrow pw, pi, 35) then
+  if word_is(borrow! p, borrow! pw, pi, 35) then
     let int j = ki;
     loop {
-      if topic_from(rt borrow p, rt borrow pw, pi + 2, rt borrow k, rt borrow kw, j) then return true; fi
+      if topic_from(borrow! p, borrow! pw, pi + 2, borrow! k, borrow! kw, j) then return true; fi
       if j == kw.size then return false; fi
       j = j + 2;
     }
   fi
   if ki == kw.size then return false; fi
-  if word_is(rt borrow p, rt borrow pw, pi, 42)
-      || words_equal(rt borrow p, rt borrow pw, pi, rt borrow k, rt borrow kw, ki) then
-    return topic_from(rt borrow p, rt borrow pw, pi + 2, rt borrow k, rt borrow kw, ki + 2);
+  if word_is(borrow! p, borrow! pw, pi, 42)
+      || words_equal(borrow! p, borrow! pw, pi, borrow! k, borrow! kw, ki) then
+    return topic_from(borrow! p, borrow! pw, pi + 2, borrow! k, borrow! kw, ki + 2);
   fi
   return false;
 }
 
-pub fnc topic_matches(borrow Bytes pattern, borrow Bytes key): bool {
-  val pw = words(rt borrow pattern);
-  val kw = words(rt borrow key);
-  return topic_from(rt borrow pattern, rt borrow pw, 0, rt borrow key, rt borrow kw, 0);
+pub fnc topic_matches(borrow! Bytes pattern, borrow! Bytes key): bool {
+  val pw = words(borrow! pattern);
+  val kw = words(borrow! key);
+  return topic_from(borrow! pattern, borrow! pw, 0, borrow! key, borrow! kw, 0);
 }
 
 pub fnc channel_key(int conn, int channel): Bytes {
@@ -201,7 +203,7 @@ pub fnc channel_key(int conn, int channel): Bytes {
 // 10 GET              a=queue n=no-ack m=frame_max
 // 11 CHANNEL CLOSED   12 CONNECTION CLOSED (broker sends the close sentinel)
 // 13 QUEUE.DELETE     a=queue   14 QUEUE.PURGE a=queue
-pub async fnc broker(Channel<Tuple[int, int, int, Bytes, Bytes, Bytes, Bytes, int, int, Channel<Bytes>]> requests): void {
+pub suspends fnc broker(Channel<Tuple[int, int, int, Bytes, Bytes, Bytes, Bytes, int, int, Channel<Bytes>]> requests): void {
   let mut List<Bytes> ex_name = [];
   let mut List<int> ex_type = [];
   ex_name.add(text("")); ex_type.add(1);
@@ -258,8 +260,8 @@ pub async fnc broker(Channel<Tuple[int, int, int, Bytes, Bytes, Bytes, Bytes, in
       let int found = -1;
       let int i = 0;
       loop {
-        do if i == ex_name.size then break; fi
-        do if a.equals(ex_name[i]) then found = i; break; fi
+        if i == ex_name.size then break; fi
+        if a.equals(ex_name[i]) then found = i; break; fi
         i = i + 1;
       }
       let int kind = 0;
@@ -268,10 +270,10 @@ pub async fnc broker(Channel<Tuple[int, int, int, Bytes, Bytes, Bytes, Bytes, in
       if b.equals(text("topic")) then kind = 3; fi
       if found == -1 && Integer.rem(n, 2) == 1 then
         await (nb writech outbox, channel_close(channel, 404, "NOT_FOUND - no exchange in vhost '/'", 40, 10));
-      elseif found == -1 && kind == 0 then
+      else if found == -1 && kind == 0 then
         await (nb writech outbox, method_frame(0, 10, 50,
             close_args(503, "COMMAND_INVALID - unknown exchange type", 40, 10)));
-      elseif found >= 0 && Integer.rem(n, 2) == 0 && kind != ex_type.get(found) then
+      else if found >= 0 && Integer.rem(n, 2) == 0 && kind != ex_type.get(found) then
         await (nb writech outbox, channel_close(channel, 406, "PRECONDITION_FAILED - inequivalent arg 'type' for exchange", 40, 10));
       else
         if found == -1 then
@@ -280,7 +282,7 @@ pub async fnc broker(Channel<Tuple[int, int, int, Bytes, Bytes, Bytes, Bytes, in
         fi
         if Integer.rem(n, 32) < 16 then await (nb writech outbox, method_frame(channel, 40, 11, Bytes.empty())); fi
       fi
-    elseif op == 2 then
+    else if op == 2 then
       let name = a.copy();
       if name.size() == 0 then
         generated = generated + 1;
@@ -289,8 +291,8 @@ pub async fnc broker(Channel<Tuple[int, int, int, Bytes, Bytes, Bytes, Bytes, in
       let int found = -1;
       let int i = 0;
       loop {
-        do if i == q_name.size then break; fi
-        do if q_live.get(i) && name.equals(q_name[i]) then found = i; break; fi
+        if i == q_name.size then break; fi
+        if q_live.get(i) && name.equals(q_name[i]) then found = i; break; fi
         i = i + 1;
       }
       if found == -1 && Integer.rem(n, 2) == 1 then
@@ -311,8 +313,8 @@ pub async fnc broker(Channel<Tuple[int, int, int, Bytes, Bytes, Bytes, Bytes, in
         let int consumers = 0;
         let int k = 0;
         loop {
-          do if k == c_tag.size then break; fi
-          do if c_live.get(k) && c_queue.get(k) == found then consumers = consumers + 1; fi
+          if k == c_tag.size then break; fi
+          if c_live.get(k) && c_queue.get(k) == found then consumers = consumers + 1; fi
           k = k + 1;
         }
         if Integer.rem(n, 32) < 16 then
@@ -323,19 +325,19 @@ pub async fnc broker(Channel<Tuple[int, int, int, Bytes, Bytes, Bytes, Bytes, in
           await (nb writech outbox, method_frame(channel, 50, 11, Bytes.join(args)));
         fi
       fi
-    elseif op == 3 then
+    else if op == 3 then
       let bool ex_ok = false;
       let int i = 0;
       loop {
-        do if i == ex_name.size then break; fi
-        do if b.equals(ex_name[i]) then ex_ok = true; break; fi
+        if i == ex_name.size then break; fi
+        if b.equals(ex_name[i]) then ex_ok = true; break; fi
         i = i + 1;
       }
       let bool q_ok = false;
       i = 0;
       loop {
-        do if i == q_name.size then break; fi
-        do if q_live.get(i) && a.equals(q_name[i]) then q_ok = true; break; fi
+        if i == q_name.size then break; fi
+        if q_live.get(i) && a.equals(q_name[i]) then q_ok = true; break; fi
         i = i + 1;
       }
       if !ex_ok || !q_ok then
@@ -346,12 +348,12 @@ pub async fnc broker(Channel<Tuple[int, int, int, Bytes, Bytes, Bytes, Bytes, in
         b_key.add(c.copy());
         if n == 0 then await (nb writech outbox, method_frame(channel, 50, 21, Bytes.empty())); fi
       fi
-    elseif op == 4 then
+    else if op == 4 then
       let int ex = -1;
       let int i = 0;
       loop {
-        do if i == ex_name.size then break; fi
-        do if a.equals(ex_name[i]) then ex = i; break; fi
+        if i == ex_name.size then break; fi
+        if a.equals(ex_name[i]) then ex = i; break; fi
         i = i + 1;
       }
       if ex == -1 then
@@ -361,22 +363,22 @@ pub async fnc broker(Channel<Tuple[int, int, int, Bytes, Bytes, Bytes, Bytes, in
         let mut List<int> targets = [];
         let int j = 0;
         loop {
-          do if j == b_ex.size then break; fi
+          if j == b_ex.size then break; fi
           if a.equals(b_ex[j]) then
             let bool hit = false;
             if kind == 2 then hit = true; fi
             if kind == 1 && b.equals(b_key[j]) then hit = true; fi
-            if kind == 3 && topic_matches(rt borrow b_key[j], rt borrow b) then hit = true; fi
+            if kind == 3 && topic_matches(borrow! b_key[j], borrow! b) then hit = true; fi
             if hit then
               let int q = 0;
               loop {
-                do if q == q_name.size then break; fi
+                if q == q_name.size then break; fi
                 if q_live.get(q) && q_name[q].equals(b_queue[j]) then
                   let bool already = false;
                   let int t = 0;
                   loop {
-                    do if t == targets.size then break; fi
-                    do if targets.get(t) == q then already = true; break; fi
+                    if t == targets.size then break; fi
+                    if targets.get(t) == q then already = true; break; fi
                     t = t + 1;
                   }
                   if !already then targets.add(q); fi
@@ -389,7 +391,7 @@ pub async fnc broker(Channel<Tuple[int, int, int, Bytes, Bytes, Bytes, Bytes, in
         }
         let int t = 0;
         loop {
-          do if t == targets.size then break; fi
+          if t == targets.size then break; fi
           val int q = targets.get(t);
           m_queue.add(q);
           m_state.add(0);
@@ -418,12 +420,12 @@ pub async fnc broker(Channel<Tuple[int, int, int, Bytes, Bytes, Bytes, Bytes, in
           await (nb writech outbox, method_frame(channel, 60, 80, Bytes.join(ack)));
         fi
       fi
-    elseif op == 5 then
+    else if op == 5 then
       let int q = -1;
       let int i = 0;
       loop {
-        do if i == q_name.size then break; fi
-        do if q_live.get(i) && a.equals(q_name[i]) then q = i; break; fi
+        if i == q_name.size then break; fi
+        if q_live.get(i) && a.equals(q_name[i]) then q = i; break; fi
         i = i + 1;
       }
       if q == -1 then
@@ -447,15 +449,15 @@ pub async fnc broker(Channel<Tuple[int, int, int, Bytes, Bytes, Bytes, Bytes, in
         fi
         to_dispatch.add(q);
       fi
-    elseif op == 6 then
+    else if op == 6 then
       let int i = 0;
       loop {
-        do if i == c_tag.size then break; fi
+        if i == c_tag.size then break; fi
         if c_live.get(i) && c_conn.get(i) == conn && a.equals(c_tag[i]) then c_live.set(i, false); fi
         i = i + 1;
       }
       if n == 0 then await (nb writech outbox, method_frame(channel, 60, 31, shortstr(a.copy()))); fi
-    elseif op == 7 || op == 8 then
+    else if op == 7 || op == 8 then
       val key = channel_key(conn, channel);
       let bool multiple = false;
       if op == 7 then multiple = m == 1; fi
@@ -515,10 +517,10 @@ pub async fnc broker(Channel<Tuple[int, int, int, Bytes, Bytes, Bytes, Bytes, in
         val current = in_flight.get_optional(key);
         if current.is_some() then in_flight.set(key.copy(), current.unwrap() - settled); fi
       fi
-    elseif op == 9 then
+    else if op == 9 then
       prefetch.set(channel_key(conn, channel), n);
       await (nb writech outbox, method_frame(channel, 60, 11, Bytes.empty()));
-    elseif op == 10 then
+    else if op == 10 then
       let int q = -1;
       let int i = 0;
       loop {
@@ -569,7 +571,7 @@ pub async fnc broker(Channel<Tuple[int, int, int, Bytes, Bytes, Bytes, Bytes, in
           fi
         fi
       fi
-    elseif op == 11 || op == 12 then
+    else if op == 11 || op == 12 then
       // Drop the channel's (or connection's) consumers; requeue its unacked messages.
       let int i = 0;
       loop {
@@ -622,7 +624,7 @@ pub async fnc broker(Channel<Tuple[int, int, int, Bytes, Bytes, Bytes, Bytes, in
         next_tag.set(key.copy(), 0);
       fi
       if op == 12 then await (nb writech outbox, Bytes.empty()); fi
-    elseif op == 13 || op == 14 then
+    else if op == 13 || op == 14 then
       let int q = -1;
       let int i = 0;
       loop {
@@ -747,7 +749,7 @@ pub async fnc broker(Channel<Tuple[int, int, int, Bytes, Bytes, Bytes, Bytes, in
 
 // ---- per-connection tasks --------------------------------------------------
 
-pub async fnc writer(NioWriter out, int conn, Channel<Bytes> outbox,
+pub suspends fnc writer(NioWriter out, int conn, Channel<Bytes> outbox,
                      Channel<Tuple[int, int, int, Bytes, Bytes, Bytes, Bytes, int, int, Channel<Bytes>]> requests): void {
   let bool broken = false;
   loop {
@@ -762,7 +764,7 @@ pub async fnc writer(NioWriter out, int conn, Channel<Bytes> outbox,
     let bool more = true;
     loop {
       if !more || batch.size >= 64 then break; fi
-      do select {
+      select {
         when readch outbox: val next {
           if next.size() == 0 then
             closing = true;
@@ -791,7 +793,7 @@ pub async fnc writer(NioWriter out, int conn, Channel<Bytes> outbox,
   }
 }
 
-pub async fnc ask(Channel<Tuple[int, int, int, Bytes, Bytes, Bytes, Bytes, int, int, Channel<Bytes>]> requests,
+pub suspends fnc ask(Channel<Tuple[int, int, int, Bytes, Bytes, Bytes, Bytes, int, int, Channel<Bytes>]> requests,
                   int op, int conn, int channel, Bytes a, Bytes b, Bytes c, Bytes d, int n, int m,
                   Channel<Bytes> outbox): void {
   await (nb writech requests, (op, conn, channel, a, b, c, d, n, m, outbox));
@@ -818,7 +820,7 @@ pub fnc connection_start(): Bytes {
   return method_frame(0, 10, 10, Bytes.join(args));
 }
 
-pub async fnc reader(NioReader input, int conn,
+pub suspends fnc reader(NioReader input, int conn,
                      Channel<Tuple[int, int, int, Bytes, Bytes, Bytes, Bytes, int, int, Channel<Bytes>]> requests,
                      Channel<Bytes> outbox): void {
   let pending = Bytes.empty();
@@ -900,20 +902,20 @@ pub async fnc reader(NioReader input, int conn,
         pub_size.set(channel, body_size);
         pub_body.set(channel, Bytes.empty());
         stage.set(channel, 2);
-      elseif kind == 3 then
+      else if kind == 3 then
         if stage.get(channel) != 2 then
           await (nb writech outbox, method_frame(0, 10, 50, close_args(505, "UNEXPECTED_FRAME - content body", 0, 0)));
           finished = true;
           break;
         fi
         pub_body.set(channel, pub_body.get(channel).copy().concat(payload));
-      elseif kind == 1 then
+      else if kind == 1 then
         val int class_id = payload.read_u16_be(0);
         val int method_id = payload.read_u16_be(2);
         if class_id == 10 && method_id == 11 then
           // start-ok: client-properties table, mechanism, PLAIN response "\0guest\0guest".
-          val int after_props = skip_table(rt borrow payload, 4);
-          [const mechanism, const at] = read_shortstr(rt borrow payload, after_props);
+          val int after_props = skip_table(borrow! payload, 4);
+          [const mechanism, const at] = read_shortstr(borrow! payload, after_props);
           val int resp_len = payload.read_u32_be(at);
           val response = payload.slice(at + 4, at + 4 + resp_len);
           if !mechanism.equals(text("PLAIN")) || !response.equals(Bytes.from_list([0, 103, 117, 101, 115, 116, 0, 103, 117, 101, 115, 116])) then
@@ -926,90 +928,90 @@ pub async fnc reader(NioReader input, int conn,
           tune.add(Bytes.from_u32_be(131072));
           tune.add(Bytes.from_u16_be(0));
           await (nb writech outbox, method_frame(0, 10, 30, Bytes.join(tune)));
-        elseif class_id == 10 && method_id == 31 then
+        else if class_id == 10 && method_id == 31 then
           val int client_max = payload.read_u32_be(6);
           if client_max > 0 && client_max < frame_max then frame_max = client_max; fi
-        elseif class_id == 10 && method_id == 40 then
+        else if class_id == 10 && method_id == 40 then
           await (nb writech outbox, method_frame(0, 10, 41, shortstr(Bytes.empty())));
-        elseif class_id == 10 && method_id == 50 then
+        else if class_id == 10 && method_id == 50 then
           await (nb writech outbox, method_frame(0, 10, 51, Bytes.empty()));
           finished = true;
           break;
-        elseif class_id == 10 && method_id == 51 then
+        else if class_id == 10 && method_id == 51 then
           finished = true;
           break;
-        elseif class_id == 20 && method_id == 10 then
+        else if class_id == 20 && method_id == 10 then
           open.set(channel, true);
           stage.set(channel, 0);
           confirm.set(channel, false);
           pub_seq.set(channel, 0);
           await (nb writech outbox, method_frame(channel, 20, 11, longstr(Bytes.empty())));
-        elseif class_id == 20 && method_id == 40 then
+        else if class_id == 20 && method_id == 40 then
           open.set(channel, false);
           await ask(requests, 11, conn, channel, Bytes.empty(), Bytes.empty(), Bytes.empty(), Bytes.empty(), 0, 0, outbox);
           await (nb writech outbox, method_frame(channel, 20, 41, Bytes.empty()));
-        elseif class_id == 20 && method_id == 41 then
+        else if class_id == 20 && method_id == 41 then
           // close-ok for a channel the broker closed with an error.
           open.set(channel, false);
           await ask(requests, 11, conn, channel, Bytes.empty(), Bytes.empty(), Bytes.empty(), Bytes.empty(), 0, 0, outbox);
-        elseif !open.get(channel) then
+        else if !open.get(channel) then
           await (nb writech outbox, method_frame(0, 10, 50, close_args(504, "CHANNEL_ERROR - expected 'channel.open'", class_id, method_id)));
           finished = true;
           break;
-        elseif class_id == 40 && method_id == 10 then
-          [const name, const at1] = read_shortstr(rt borrow payload, 6);
-          [const kind_name, const at2] = read_shortstr(rt borrow payload, at1);
+        else if class_id == 40 && method_id == 10 then
+          [const name, const at1] = read_shortstr(borrow! payload, 6);
+          [const kind_name, const at2] = read_shortstr(borrow! payload, at1);
           val int bits = payload.byte_at(at2);
           await ask(requests, 1, conn, channel, name, kind_name, Bytes.empty(), Bytes.empty(), bits, 0, outbox);
-        elseif class_id == 50 && method_id == 10 then
-          [const name, const at1] = read_shortstr(rt borrow payload, 6);
+        else if class_id == 50 && method_id == 10 then
+          [const name, const at1] = read_shortstr(borrow! payload, 6);
           val int bits = payload.byte_at(at1);
           await ask(requests, 2, conn, channel, name, Bytes.empty(), Bytes.empty(), Bytes.empty(), bits, 0, outbox);
-        elseif class_id == 50 && method_id == 20 then
-          [const queue, const at1] = read_shortstr(rt borrow payload, 6);
-          [const exchange, const at2] = read_shortstr(rt borrow payload, at1);
-          [const key, const at3] = read_shortstr(rt borrow payload, at2);
+        else if class_id == 50 && method_id == 20 then
+          [const queue, const at1] = read_shortstr(borrow! payload, 6);
+          [const exchange, const at2] = read_shortstr(borrow! payload, at1);
+          [const key, const at3] = read_shortstr(borrow! payload, at2);
           val int no_wait = payload.byte_at(at3);
           await ask(requests, 3, conn, channel, queue, exchange, key, Bytes.empty(), no_wait, 0, outbox);
-        elseif class_id == 50 && (method_id == 30 || method_id == 40) then
-          [const queue, const at1] = read_shortstr(rt borrow payload, 6);
+        else if class_id == 50 && (method_id == 30 || method_id == 40) then
+          [const queue, const at1] = read_shortstr(borrow! payload, 6);
           let int op = 14;
           if method_id == 40 then op = 13; fi
           await ask(requests, op, conn, channel, queue, Bytes.empty(), Bytes.empty(), Bytes.empty(), 0, 0, outbox);
-        elseif class_id == 60 && method_id == 10 then
+        else if class_id == 60 && method_id == 10 then
           val int count = payload.read_u16_be(8);
           await ask(requests, 9, conn, channel, Bytes.empty(), Bytes.empty(), Bytes.empty(), Bytes.empty(), count, 0, outbox);
-        elseif class_id == 60 && method_id == 20 then
-          [const queue, const at1] = read_shortstr(rt borrow payload, 6);
-          [const tag, const at2] = read_shortstr(rt borrow payload, at1);
+        else if class_id == 60 && method_id == 20 then
+          [const queue, const at1] = read_shortstr(borrow! payload, 6);
+          [const tag, const at2] = read_shortstr(borrow! payload, at1);
           val int bits = payload.byte_at(at2);
           await ask(requests, 5, conn, channel, queue, tag, Bytes.empty(), Bytes.empty(), bits, frame_max, outbox);
-        elseif class_id == 60 && method_id == 30 then
-          [const tag, const at1] = read_shortstr(rt borrow payload, 4);
+        else if class_id == 60 && method_id == 30 then
+          [const tag, const at1] = read_shortstr(borrow! payload, 4);
           val int no_wait = payload.byte_at(at1);
           await ask(requests, 6, conn, channel, tag, Bytes.empty(), Bytes.empty(), Bytes.empty(), no_wait, 0, outbox);
-        elseif class_id == 60 && method_id == 40 then
-          [const exchange, const at1] = read_shortstr(rt borrow payload, 6);
-          [const key, const at2] = read_shortstr(rt borrow payload, at1);
+        else if class_id == 60 && method_id == 40 then
+          [const exchange, const at1] = read_shortstr(borrow! payload, 6);
+          [const key, const at2] = read_shortstr(borrow! payload, at1);
           pub_ex.set(channel, exchange);
           pub_key.set(channel, key);
           pub_mandatory.set(channel, Integer.rem(payload.byte_at(at2), 2));
           stage.set(channel, 1);
-        elseif class_id == 60 && method_id == 70 then
-          [const queue, const at1] = read_shortstr(rt borrow payload, 6);
+        else if class_id == 60 && method_id == 70 then
+          [const queue, const at1] = read_shortstr(borrow! payload, 6);
           val int no_ack = payload.byte_at(at1);
           await ask(requests, 10, conn, channel, queue, Bytes.empty(), Bytes.empty(), Bytes.empty(), no_ack, frame_max, outbox);
-        elseif class_id == 60 && method_id == 80 then
+        else if class_id == 60 && method_id == 80 then
           val int tag = payload.read_i64_be(4);
           val int multiple = payload.byte_at(12);
           await ask(requests, 7, conn, channel, Bytes.empty(), Bytes.empty(), Bytes.empty(), Bytes.empty(), tag, multiple, outbox);
-        elseif class_id == 60 && (method_id == 90 || method_id == 120) then
+        else if class_id == 60 && (method_id == 90 || method_id == 120) then
           val int tag = payload.read_i64_be(4);
           let int flags = payload.byte_at(12);
           // reject has only `requeue` (bit 0); nack has multiple (bit 0) and requeue (bit 1).
           if method_id == 90 then flags = flags * 2; fi
           await ask(requests, 8, conn, channel, Bytes.empty(), Bytes.empty(), Bytes.empty(), Bytes.empty(), tag, flags, outbox);
-        elseif class_id == 85 && method_id == 10 then
+        else if class_id == 85 && method_id == 10 then
           confirm.set(channel, true);
           if payload.byte_at(4) == 0 then
             await (nb writech outbox, method_frame(channel, 85, 11, Bytes.empty()));
@@ -1048,7 +1050,7 @@ pub async fnc reader(NioReader input, int conn,
 
 // ---- entry point -----------------------------------------------------------
 
-pub async routine main(): void {
+pub suspends fnc main(): void {
   val listener = await network.listen_async("127.0.0.1", 5673);
   val Channel<Tuple[int, int, int, Bytes, Bytes, Bytes, Bytes, int, int, Channel<Bytes>]> requests =
       Channel.new<Tuple[int, int, int, Bytes, Bytes, Bytes, Bytes, int, int, Channel<Bytes>]>(4096);

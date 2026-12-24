@@ -20,10 +20,10 @@ define state on actor BrokerSupervisor as {
 
 external mtd (BrokerSupervisor s) init(): void {
     using state.write(critical |state| -> {
-        state.epoch = 1;
-        state.admitted_connections = 0;
-        state.active_queues = 0;
-        state.draining = false;
+        set state.epoch <- 1;
+        set state.admitted_connections <- 0;
+        set state.active_queues <- 0;
+        set state.draining <- false;
     });
     return;
 }
@@ -31,17 +31,17 @@ external mtd (BrokerSupervisor s) init(): void {
 external mtd (BrokerSupervisor s) receive(ActorMail<BrokerControl> mail): void {
     using state.write(critical |state| -> {
         if mail.value.kind == 1 && !state.draining do
-            state.admitted_connections = state.admitted_connections + 1;
+            set state.admitted_connections <- state.admitted_connections + 1;
         elif mail.value.kind == 2 && state.admitted_connections > 0 do
-            state.admitted_connections = state.admitted_connections - 1;
+            set state.admitted_connections <- state.admitted_connections - 1;
         elif mail.value.kind == 3 do
-            state.active_queues = state.active_queues + 1;
+            set state.active_queues <- state.active_queues + 1;
         elif mail.value.kind == 4 && state.active_queues > 0 do
-            state.active_queues = state.active_queues - 1;
+            set state.active_queues <- state.active_queues - 1;
         elif mail.value.kind == 5 do
-            state.draining = true;
+            set state.draining <- true;
         elif mail.value.kind == 6 do
-            state.epoch = state.epoch + 1;
+            set state.epoch <- state.epoch + 1;
         fi
     });
     return;
@@ -49,14 +49,14 @@ external mtd (BrokerSupervisor s) receive(ActorMail<BrokerControl> mail): void {
 
 critical mtd (BrokerSupervisor s) begin_drain(): void {
     using state.write(critical |state| -> {
-        state.draining = true;
+        set state.draining <- true;
     });
     return;
 }
 
 critical mtd (BrokerSupervisor s) bump_epoch(): int {
     using state.write(critical |state| -> {
-        state.epoch = state.epoch + 1;
+        set state.epoch <- state.epoch + 1;
     });
     return self.handle_state(critical-read |state| -> state.epoch);
 }

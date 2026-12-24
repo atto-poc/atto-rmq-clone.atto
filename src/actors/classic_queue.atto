@@ -23,12 +23,12 @@ define state on actor ClassicQueueActor as {
 
 external mtd (ClassicQueueActor q) init(): void {
     using state.write(critical |state| -> {
-        state.queue_generation = 1;
-        state.next_message_id = 0;
-        state.ready_count = 0;
-        state.unsettled_count = 0;
-        state.charged_bytes = 0;
-        state.closing = false;
+        set state.queue_generation <- 1;
+        set state.next_message_id <- 0;
+        set state.ready_count <- 0;
+        set state.unsettled_count <- 0;
+        set state.charged_bytes <- 0;
+        set state.closing <- false;
     });
     return;
 }
@@ -36,24 +36,24 @@ external mtd (ClassicQueueActor q) init(): void {
 external mtd (ClassicQueueActor q) receive(ActorMail<QueueCommand> mail): void {
     using state.write(critical |state| -> {
         if mail.value.kind == 1 && !state.closing do
-            state.next_message_id = state.next_message_id + 1;
-            state.ready_count = state.ready_count + 1;
-            state.charged_bytes = state.charged_bytes + mail.value.count;
+            set state.next_message_id <- state.next_message_id + 1;
+            set state.ready_count <- state.ready_count + 1;
+            set state.charged_bytes <- state.charged_bytes + mail.value.count;
         elif mail.value.kind == 2 && state.ready_count > 0 do
-            state.ready_count = state.ready_count - 1;
-            state.unsettled_count = state.unsettled_count + 1;
+            set state.ready_count <- state.ready_count - 1;
+            set state.unsettled_count <- state.unsettled_count + 1;
         elif mail.value.kind == 3 && state.unsettled_count > 0 do
-            state.unsettled_count = state.unsettled_count - 1;
-            state.charged_bytes = state.charged_bytes - mail.value.count;
-            if state.charged_bytes < 0 do state.charged_bytes = 0; fi
+            set state.unsettled_count <- state.unsettled_count - 1;
+            set state.charged_bytes <- state.charged_bytes - mail.value.count;
+            if state.charged_bytes < 0 do set state.charged_bytes <- 0; fi
         elif mail.value.kind == 4 && state.unsettled_count > 0 do
-            state.unsettled_count = state.unsettled_count - 1;
-            state.ready_count = state.ready_count + 1;
+            set state.unsettled_count <- state.unsettled_count - 1;
+            set state.ready_count <- state.ready_count + 1;
         elif mail.value.kind == 5 do
-            state.ready_count = 0;
-            state.unsettled_count = 0;
+            set state.ready_count <- 0;
+            set state.unsettled_count <- 0;
         elif mail.value.kind == 6 do
-            state.closing = true;
+            set state.closing <- true;
         fi
     });
     return;
@@ -61,7 +61,7 @@ external mtd (ClassicQueueActor q) receive(ActorMail<QueueCommand> mail): void {
 
 critical mtd (ClassicQueueActor q) close_admission(): void {
     using state.write(critical |s| -> {
-        s.closing = true;
+        set s.closing <- true;
     });
     return;
 }
@@ -70,9 +70,9 @@ critical mtd (ClassicQueueActor q) publish(int payload_bytes): int {
     val int closing = self.handle_state(critical-read |s| -> s.closing ? 1 : 0);
     if closing != 0 do return -1; fi
     using state.write(critical |s| -> {
-        s.next_message_id = s.next_message_id + 1;
-        s.ready_count = s.ready_count + 1;
-        s.charged_bytes = s.charged_bytes + payload_bytes;
+        set s.next_message_id <- s.next_message_id + 1;
+        set s.ready_count <- s.ready_count + 1;
+        set s.charged_bytes <- s.charged_bytes + payload_bytes;
     });
     return self.handle_state(critical-read |s| -> s.next_message_id);
 }

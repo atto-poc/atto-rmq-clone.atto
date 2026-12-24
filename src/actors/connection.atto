@@ -25,12 +25,12 @@ define state on actor ConnectionActor as {
 
 external mtd (ConnectionActor c) init(): void {
     using state.write(critical |state| -> {
-        state.connection_id = 0;
-        state.generation = 0;
-        state.channel_count = 0;
-        state.in_flight_bytes = 0;
-        state.frame_max = 131072;
-        state.closing = false;
+        set state.connection_id <- 0;
+        set state.generation <- 0;
+        set state.channel_count <- 0;
+        set state.in_flight_bytes <- 0;
+        set state.frame_max <- 131072;
+        set state.closing <- false;
     });
     return;
 }
@@ -38,16 +38,16 @@ external mtd (ConnectionActor c) init(): void {
 external mtd (ConnectionActor c) receive(ActorMail<ConnectionMail> mail): void {
     using state.write(critical |state| -> {
         if mail.value.generation == state.generation && mail.value.kind == 1 && !state.closing do
-            state.channel_count = state.channel_count + 1;
+            set state.channel_count <- state.channel_count + 1;
         elif mail.value.generation == state.generation && mail.value.kind == 2 && state.channel_count > 0 do
-            state.channel_count = state.channel_count - 1;
+            set state.channel_count <- state.channel_count - 1;
         elif mail.value.generation == state.generation && mail.value.kind == 3 do
-            state.in_flight_bytes = state.in_flight_bytes + mail.value.count;
+            set state.in_flight_bytes <- state.in_flight_bytes + mail.value.count;
         elif mail.value.generation == state.generation && mail.value.kind == 4 && state.in_flight_bytes > 0 do
-            state.in_flight_bytes = state.in_flight_bytes - mail.value.count;
-            if state.in_flight_bytes < 0 do state.in_flight_bytes = 0; fi
+            set state.in_flight_bytes <- state.in_flight_bytes - mail.value.count;
+            if state.in_flight_bytes < 0 do set state.in_flight_bytes <- 0; fi
         elif mail.value.generation == state.generation && mail.value.kind == 5 do
-            state.closing = true;
+            set state.closing <- true;
         fi
     });
     return;
@@ -55,7 +55,7 @@ external mtd (ConnectionActor c) receive(ActorMail<ConnectionMail> mail): void {
 
 critical mtd (ConnectionActor c) set_closing(): void {
     using state.write(critical |s| -> {
-        s.closing = true;
+        set s.closing <- true;
     });
     return;
 }
@@ -64,7 +64,7 @@ critical mtd (ConnectionActor c) open_channel(): int {
     val int closing = self.handle_state(critical-read |s| -> s.closing ? 1 : 0);
     if closing != 0 do return -1; fi
     using state.write(critical |s| -> {
-        s.channel_count = s.channel_count + 1;
+        set s.channel_count <- s.channel_count + 1;
     });
     return self.handle_state(critical-read |s| -> s.channel_count);
 }

@@ -1,6 +1,6 @@
 // Modernized to AttoLang canonical grammar (atto-spec 2026-12-22) + playground idioms.
 // Target: eventually compile+run; not yet compiler-verified.
-// (namespace header removed: canonical grammar has no use-namespace)
+use namespace routing;
 
 // Default/direct exchange predicates; byte/string encoding rules need native tests.
 define module rmq_direct as

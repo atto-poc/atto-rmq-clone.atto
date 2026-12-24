@@ -1,26 +1,30 @@
-// Modernized to AttoLang canonical grammar (atto-spec 2026-12-22) + playground idioms.
-// Target: eventually compile+run; not yet compiler-verified.
+use namespace rmq_transport;
+
 // PROPOSED NAMESPACE ACTOR CONTRACT. No compiled native admission yet.
-// A supervisor controls lifecycle and generations, not the child's
-// queue/connection state. Termination drains loans before reclamation.
-define actor BrokerSupervisor as
-  state {
-    int epoch = 1;
-    int admitted_connections = 0;
-    int active_queues = 0;
-    bool draining = false;
-  }
 
-  pub fnc init(): void {
-    return;
-  }
 
-  receive(ActorMail<BrokerControl> mail): void {
-    return;
-  }
+declare actor BrokerSupervisor;
 
-  pub fnc begin_drain(): void {
-    self.draining = true;
+define state on actor BrokerSupervisor as {
+    let int epoch : 1;
+    let int admitted_connections : 0;
+    let int active_queues : 0;
+    let bool draining : false;
+}
+
+external mtd (BrokerSupervisor s) init(): void {
     return;
-  }
-end
+}
+
+external mtd (BrokerSupervisor s) receive(ActorMail<BrokerControl> mail): void {
+    // A supervisor controls lifecycle and generations, not the child's
+    // queue/connection state. Termination drains loans before reclamation.
+    return;
+}
+
+critical mtd (BrokerSupervisor s) begin_drain(): void {
+    using state.write(critical |state| -> {
+        state.draining = true;
+    });
+    return;
+}

@@ -1,33 +1,35 @@
-// Modernized to AttoLang canonical grammar (atto-spec 2026-12-22) + playground idioms.
-// Target: eventually compile+run; not yet compiler-verified.
+use namespace rmq_transport;
+
 // PROPOSED NAMESPACE ACTOR CONTRACT, not a passing native compile fixture.
+
+
+declare actor ChannelActor;
+
 // Delivery tags and confirms are scoped to ONE logical AMQP 0-9-1 channel.
 // A channel may route to many queues; it never owns mutable queue storage.
-define actor ChannelActor as
-  state {
-    int channel_id = 0;
-    int connection_generation = 0;
-    int next_delivery_tag = 0;
-    int next_publish_seq = 0;
-    int outstanding_count = 0;
-    int prefetch_count = 0;
-    bool closing = false;
-  }
+define state on actor ChannelActor as {
+    let int channel_id : 0;
+    let int connection_generation : 0;
+    let int next_delivery_tag : 0;
+    let int next_publish_seq : 0;
+    let int outstanding_count : 0;
+    let int prefetch_count : 0;
+    let bool closing : false;
+}
 
-  pub fnc init(): void {
+external mtd (ChannelActor c) init(): void {
     return;
-  }
+}
 
-  receive(ActorMail<ChannelMail> mail): void {
+external mtd (ChannelActor c) receive(ActorMail<ChannelMail> mail): void {
     // Dispatch only after matching connection_generation and owner ActorRef.
     // ACK/NACK must resolve tags through this actor; cross-channel tags fail.
     return;
-  }
+}
 
-  pub fnc reserve_delivery_tag(): int {
+critical mtd (ChannelActor c) reserve_delivery_tag(): int {
     // A production implementation atomically increments the actor-owned tag,
     // links the queue reservation and records a generation-fenced receipt.
     // This contract intentionally returns no invented tag before lowering.
     return 0;
-  }
-end
+}

@@ -26,7 +26,7 @@ define module rmq_fifo_math as
   }
 
   pub fnc can_deliver(int unsettled_for_channel, int prefetch): bool {
-    if unsettled_for_channel < 0 then
+    if unsettled_for_channel < 0 do
       return false;
     fi
     if prefetch < 0 do

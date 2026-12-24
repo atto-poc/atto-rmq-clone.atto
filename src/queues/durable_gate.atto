@@ -47,4 +47,24 @@ define module rmq_durable_gate as
     fi
     return true;
   }
+
+  // A durable publish may be confirmed only when the commit gate and the
+  // replay gate both pass for the same generation.
+  pub fnc may_confirm_durable(int owner_generation, int supplied_generation,
+                              bool journal_fsynced, bool manifest_fsynced,
+                              bool directory_fsynced, bool state_applied,
+                              int committed_offset, int actual_file_bytes,
+                              bool manifest_valid, bool record_checksums_valid): bool {
+    return may_commit(owner_generation, supplied_generation, journal_fsynced,
+        manifest_fsynced, directory_fsynced, state_applied) &&
+      may_replay(committed_offset, actual_file_bytes, manifest_valid, record_checksums_valid);
+  }
+
+  pub fnc exercise(): bool {
+    return may_commit(1, 1, true, true, true, true) &&
+      !may_commit(1, 2, true, true, true, true) &&
+      may_replay(8, 8, true, true) && !may_replay(8, 7, true, true) &&
+      may_confirm_durable(1, 1, true, true, true, true, 8, 8, true, true) &&
+      !may_confirm_durable(1, 1, true, true, false, true, 8, 8, true, true);
+  }
 end

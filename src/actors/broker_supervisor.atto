@@ -1,7 +1,13 @@
 use namespace rmq_transport;
 
-// PROPOSED NAMESPACE ACTOR CONTRACT. No compiled native admission yet.
-
+// BrokerSupervisor owns lifecycle and generations, not child queue or
+// connection state. Termination drains before reclamation.
+// Mail kinds: 1 admit connection, 2 connection closed, 3 queue created,
+// 4 queue removed, 5 begin drain, 6 bump epoch.
+define struct BrokerControl as
+  int kind;
+  int count;
+end
 
 declare actor BrokerSupervisor;
 
@@ -13,12 +19,31 @@ define state on actor BrokerSupervisor as {
 }
 
 external mtd (BrokerSupervisor s) init(): void {
+    using state.write(critical |state| -> {
+        state.epoch = 1;
+        state.admitted_connections = 0;
+        state.active_queues = 0;
+        state.draining = false;
+    });
     return;
 }
 
 external mtd (BrokerSupervisor s) receive(ActorMail<BrokerControl> mail): void {
-    // A supervisor controls lifecycle and generations, not the child's
-    // queue/connection state. Termination drains loans before reclamation.
+    using state.write(critical |state| -> {
+        if mail.value.kind == 1 && !state.draining do
+            state.admitted_connections = state.admitted_connections + 1;
+        elif mail.value.kind == 2 && state.admitted_connections > 0 do
+            state.admitted_connections = state.admitted_connections - 1;
+        elif mail.value.kind == 3 do
+            state.active_queues = state.active_queues + 1;
+        elif mail.value.kind == 4 && state.active_queues > 0 do
+            state.active_queues = state.active_queues - 1;
+        elif mail.value.kind == 5 do
+            state.draining = true;
+        elif mail.value.kind == 6 do
+            state.epoch = state.epoch + 1;
+        fi
+    });
     return;
 }
 
@@ -27,4 +52,11 @@ critical mtd (BrokerSupervisor s) begin_drain(): void {
         state.draining = true;
     });
     return;
+}
+
+critical mtd (BrokerSupervisor s) bump_epoch(): int {
+    using state.write(critical |state| -> {
+        state.epoch = state.epoch + 1;
+    });
+    return self.handle_state(critical-read |state| -> state.epoch);
 }

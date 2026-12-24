@@ -19,4 +19,18 @@ define module rmq_delivery_guard as
     fi
     return owner == supplied && owner_generation == supplied_generation;
   }
+
+  // A delivery is admissible only for its owning channel, generation, and
+  // only while the channel is open.
+  pub fnc may_deliver(int owner, int owner_generation, int supplied,
+                      int supplied_generation, bool closing): bool {
+    if closing do return false; fi
+    return same_channel(owner, owner_generation, supplied, supplied_generation);
+  }
+
+  pub fnc exercise(): bool {
+    return same_channel(1, 1, 1, 1) && !same_channel(1, 1, 1, 2) &&
+      !same_channel(1, 1, 2, 1) && may_deliver(1, 1, 1, 1, false) &&
+      !may_deliver(1, 1, 1, 1, true);
+  }
 end

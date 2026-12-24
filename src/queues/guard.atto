@@ -16,4 +16,16 @@ define module rmq_queue_guard as
     fi
     return false;
   }
+
+  // A batch is admitted only if every message in it fits under the limit.
+  pub fnc can_accept_batch(int queued, int limit, int batch): bool {
+    if batch < 1 do return false; fi
+    return can_accept(queued + batch - 1, limit);
+  }
+
+  pub fnc exercise(): bool {
+    return can_accept(0, 1) && !can_accept(1, 1) && can_accept(2, 3) &&
+      can_accept_batch(0, 3, 3) && !can_accept_batch(1, 3, 3) &&
+      !can_accept_batch(0, 3, 0);
+  }
 end

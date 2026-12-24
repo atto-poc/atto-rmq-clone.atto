@@ -34,4 +34,25 @@ define module rmq_limits as
     fi
     return true;
   }
+
+  // A frame is admissible only when both its channel and length are in range.
+  pub fnc frame_ok(int channel, int length): bool {
+    return amqp_channel_ok(channel) && frame_length_ok(length);
+  }
+
+  // The 8-byte AMQP 0-9-1 preface: "AMQP" + 0, 0, 9, 1.
+  pub fnc preface_ok(Array<int> header): bool {
+    if header.size != 8 do return false; fi
+    return header.get(0) == 65 && header.get(1) == 77 && header.get(2) == 81 &&
+      header.get(3) == 80 && header.get(4) == 0 && header.get(5) == 0 &&
+      header.get(6) == 9 && header.get(7) == 1;
+  }
+
+  pub fnc exercise(): bool {
+    return frame_length_ok(131064) && !frame_length_ok(131065) &&
+      body_length_ok(4194304) && !body_length_ok(4194305) &&
+      amqp_channel_ok(32) && !amqp_channel_ok(33) && frame_ok(1, 0) &&
+      !frame_ok(0, 0) && preface_ok([65, 77, 81, 80, 0, 0, 9, 1]) &&
+      !preface_ok([65, 77, 81, 80, 0, 0, 9, 0]);
+  }
 end

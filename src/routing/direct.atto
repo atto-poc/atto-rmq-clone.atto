@@ -10,4 +10,16 @@ define module rmq_direct as
     fi
     return false;
   }
+
+  // The default exchange routes to the queue named by the routing key;
+  // an empty binding key matches only an empty routing key.
+  pub fnc is_default_exchange(string exchange): bool {
+    return exchange == "";
+  }
+
+  pub fnc exercise(): bool {
+    return matches("orders", "orders") && !matches("orders", "billing") &&
+      matches("", "") && !matches("", "orders") && is_default_exchange("") &&
+      !is_default_exchange("direct");
+  }
 end

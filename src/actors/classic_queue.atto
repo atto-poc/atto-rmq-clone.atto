@@ -1,24 +1,17 @@
 use namespace rmq_queues;
 
-// Atto actor source CONTRACT — pending Java/LLVM native compilation.
-
+// One queue actor exclusively owns ready, unsettled, and byte-accounting
+// state. Immutable payload handles may be loaned read-only. Actor state
+// cannot escape into ConnectionActor or ChannelActor heaps.
+// Mail kinds: 1 publish, 2 reserve, 3 ack, 4 nack (requeue), 5 cancel,
+// 6 close session. count is the payload byte count for publish/ack.
+define struct QueueCommand as
+  int kind;
+  int count;
+end
 
 declare actor ClassicQueueActor;
 
-// Mailbox commands. The sealed enum is the only ingress vocabulary the queue
-// mailbox accepts; receive() narrows it with a match before mutating state.
-define enum QueueCommand as
-  Publish
-  Reserve
-  Ack
-  Nack
-  Cancel
-  CloseSession
-end
-
-// One queue actor exclusively owns ready, unsettled, and byte-accounting state.
-// Immutable payload handles may be loaned read-only. Actor state cannot escape
-// into ConnectionActor or ChannelActor heaps. A restarted queue fences epochs.
 define state on actor ClassicQueueActor as {
     let int queue_generation : 1;
     let int next_message_id : 0;
@@ -29,92 +22,57 @@ define state on actor ClassicQueueActor as {
 }
 
 external mtd (ClassicQueueActor q) init(): void {
+    using state.write(critical |state| -> {
+        set state.queue_generation <- 1;
+        set state.next_message_id <- 0;
+        set state.ready_count <- 0;
+        set state.unsettled_count <- 0;
+        set state.charged_bytes <- 0;
+        set state.closing <- false;
+    });
     return;
 }
 
 external mtd (ClassicQueueActor q) receive(ActorMail<QueueCommand> mail): void {
-    // The mailbox admits Publish, Reserve, Ack, Nack, Cancel, CloseSession
-    // commands. Never pass a mutable queue object across actor boundaries.
-    // Stateful FIFO/ACK transitions are specified by the Rust model tests.
-    do match mail.command over
-        on Publish -> {
-            do state.write(critical |s| -> {
-                if rmq_fifo_math.may_publish(
-                        s.ready_count + s.unsettled_count,
-                        s.charged_bytes,
-                        mail.payload_bytes)
-                then
-                    s.next_message_id = s.next_message_id + 1;
-                    s.ready_count = s.ready_count + 1;
-                    s.charged_bytes = s.charged_bytes + mail.payload_bytes;
-                fi
-            });
-        }
-        on Reserve -> {
-            // Prefetch gate: a consumer may hold at most its unacked budget.
-            // The reservation is issued only when the pure scalar guard passes.
-            do state.write(critical |s| -> {
-                if s.ready_count > 0
-                        && rmq_fifo_math.can_deliver(
-                                s.unsettled_count + 1, s.ready_count)
-                then
-                    s.ready_count = s.ready_count - 1;
-                    s.unsettled_count = s.unsettled_count + 1;
-                    // charged_bytes stays put: the payload is still owned.
-                fi
-            });
-        }
-        on Ack -> {
-            // Explicit ACK frees ownership and byte credits for this message.
-            do state.write(critical |s| -> {
-                if s.unsettled_count > 0 then
-                    s.unsettled_count = s.unsettled_count - 1;
-                    if s.charged_bytes > 0 then
-                        s.charged_bytes = s.charged_bytes - mail.payload_bytes;
-                    fi
-                fi
-            });
-        }
-        on Nack -> {
-            // NACK with requeue places the message back on the ready FIFO.
-            // NACK without requeue (or channel termination) reclaims credits.
-            do state.write(critical |s| -> {
-                if s.unsettled_count > 0 then
-                    s.unsettled_count = s.unsettled_count - 1;
-                fi
-                if mail.requeue then
-                    s.ready_count = s.ready_count + 1;
-                elif s.charged_bytes >= mail.payload_bytes then
-                    s.charged_bytes = s.charged_bytes - mail.payload_bytes;
-                fi
-            });
-        }
-        on Cancel -> {
-            // Channel cancel: unsettled messages return to ready FIFO with a
-            // redelivery marker; byte credits are reclaimed only on reclaim.
-            do state.write(critical |s| -> {
-                s.ready_count = s.ready_count + s.unsettled_count;
-                s.unsettled_count = 0;
-            });
-        }
-        on CloseSession -> {
-            // Close seals ingress independently of mailbox fullness; the
-            // generation bump fences stale-incarnation ACKs after this.
-            do state.write(critical |s| -> {
-                s.closing = true;
-                s.queue_generation = s.queue_generation + 1;
-            });
-        }
-        on _ -> {
-            // Exhaustive above; unreachable. Fail closed: no state change.
-        }
-    end
+    using state.write(critical |state| -> {
+        if mail.value.kind == 1 && !state.closing do
+            set state.next_message_id <- state.next_message_id + 1;
+            set state.ready_count <- state.ready_count + 1;
+            set state.charged_bytes <- state.charged_bytes + mail.value.count;
+        elif mail.value.kind == 2 && state.ready_count > 0 do
+            set state.ready_count <- state.ready_count - 1;
+            set state.unsettled_count <- state.unsettled_count + 1;
+        elif mail.value.kind == 3 && state.unsettled_count > 0 do
+            set state.unsettled_count <- state.unsettled_count - 1;
+            set state.charged_bytes <- state.charged_bytes - mail.value.count;
+            if state.charged_bytes < 0 do set state.charged_bytes <- 0; fi
+        elif mail.value.kind == 4 && state.unsettled_count > 0 do
+            set state.unsettled_count <- state.unsettled_count - 1;
+            set state.ready_count <- state.ready_count + 1;
+        elif mail.value.kind == 5 do
+            set state.ready_count <- 0;
+            set state.unsettled_count <- 0;
+        elif mail.value.kind == 6 do
+            set state.closing <- true;
+        fi
+    });
     return;
 }
 
-critical mtd (ClassicQueueActor q) snapshot_counts(): Tuple<int, int, int> {
-    // Read-only projection for the supervisor and Rust oracle cross-checks.
-    using state.read(critical |s| -> {
-        return Tuple(s.ready_count, s.unsettled_count, s.charged_bytes);
+critical mtd (ClassicQueueActor q) close_admission(): void {
+    using state.write(critical |s| -> {
+        set s.closing <- true;
     });
+    return;
+}
+
+critical mtd (ClassicQueueActor q) publish(int payload_bytes): int {
+    val int closing = self.handle_state(critical-read |s| -> s.closing ? 1 : 0);
+    if closing != 0 do return -1; fi
+    using state.write(critical |s| -> {
+        set s.next_message_id <- s.next_message_id + 1;
+        set s.ready_count <- s.ready_count + 1;
+        set s.charged_bytes <- s.charged_bytes + payload_bytes;
+    });
+    return self.handle_state(critical-read |s| -> s.next_message_id);
 }

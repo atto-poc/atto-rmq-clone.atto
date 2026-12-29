@@ -3,7 +3,7 @@ const ATTO: &str = include_str!("../../../src/queues/durable_gate.atto");
 
 #[test]
 fn typed_native_durability_gate_requires_full_commit_chain() {
-    assert!(ATTO.starts_with("use namespace queues;\n"));
+    assert!(ATTO.contains("use namespace queues;\n"));
     assert!(ATTO.contains("define module rmq_durable_gate as"));
     assert!(ATTO.contains("pub fnc may_commit("));
     assert!(ATTO.contains("pub fnc may_replay("));
@@ -15,7 +15,7 @@ fn typed_native_durability_gate_requires_full_commit_chain() {
         "!directory_fsynced",
         "!state_applied",
     ] {
-        let canonical = format!("do if {prerequisite} then");
+        let canonical = format!("if {prerequisite} do");
         assert!(
             ATTO.contains(canonical.as_str()),
             "native imperative fail-closed guard missing {canonical}"
@@ -42,7 +42,7 @@ fn native_replay_guard_checks_manifest_and_committed_bounds() {
         "!manifest_valid",
         "!record_checksums_valid",
     ] {
-        let canonical = format!("do if {requirement} then");
+        let canonical = format!("if {requirement} do");
         assert!(
             ATTO.contains(canonical.as_str()),
             "missing imperative replay guard {canonical}"

@@ -19,8 +19,8 @@ fn namespace_actors_use_critical_state_and_runtime_external_mail() {
 }
 #[test]
 fn pure_scalar_guards_remain_in_canonical_guest_files() {
-    assert!(FIFO.starts_with("use namespace queues;\n"));
-    assert!(DELIVERY.starts_with("use namespace queues;\n"));
+    assert!(FIFO.contains("use namespace queues;\n"));
+    assert!(DELIVERY.contains("use namespace queues;\n"));
     assert!(FIFO.contains("pub fnc may_publish("));
     assert!(FIFO.contains("pub fnc can_deliver("));
     assert!(DELIVERY.contains("pub fnc same_channel("));

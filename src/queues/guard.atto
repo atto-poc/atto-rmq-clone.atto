@@ -1,17 +1,31 @@
+// Modernized to AttoLang canonical grammar (atto-spec 2026-12-22) + playground idioms.
+// Target: eventually compile+run; not yet compiler-verified.
 use namespace queues;
 
 // Queue admission guard; actor-owned mutation, durable store, and Raft are pending.
 define module rmq_queue_guard as
   pub fnc can_accept(int queued, int limit): bool {
-    if queued < 0 then
+    if queued < 0 do
       return false;
     fi
-    if limit < 1 then
+    if limit < 1 do
       return false;
     fi
-    if queued < limit then
+    if queued < limit do
       return true;
     fi
     return false;
+  }
+
+  // A batch is admitted only if every message in it fits under the limit.
+  pub fnc can_accept_batch(int queued, int limit, int batch): bool {
+    if batch < 1 do return false; fi
+    return can_accept(queued + batch - 1, limit);
+  }
+
+  pub fnc exercise(): bool {
+    return can_accept(0, 1) && !can_accept(1, 1) && can_accept(2, 3) &&
+      can_accept_batch(0, 3, 3) && !can_accept_batch(1, 3, 3) &&
+      !can_accept_batch(0, 3, 0);
   }
 end

@@ -1,5 +1,8 @@
 //! Independent deterministic RabbitMQ **classic queue** model.
-//! Test oracle only: no TCP listener, persistence, Raft or native AttoLang execution.
+//! Host-only model: WAL-backed queue recovery and independent Raft oracle, not a native Atto broker.
+//! Native Atto AMQP confirms remain disabled until an independently executed guest crash/restart proof.
+//! Reconciled with the merged Raft model; quorum consensus remains separately unverified.
+pub mod durable_queue;
 pub mod raft_gate;
 pub mod wal;
 
@@ -87,6 +90,15 @@ impl ClassicQueue {
             max_messages,
             max_bytes,
         })
+    }
+    /// Discard ready entries only; unsettled deliveries retain ownership and quota.
+    /// Host reference operation, not a durable broker acknowledgment.
+    pub fn purge_ready(&mut self) -> usize {
+        let count = self.ready.len();
+        for message in self.ready.drain(..) {
+            self.bytes -= message.payload.len();
+        }
+        count
     }
     pub fn ready(&self) -> usize {
         self.ready.len()
@@ -298,6 +310,16 @@ impl Exchange {
             key: key.to_string(),
         });
         true
+    }
+    /// Remove exactly one binding, preserving other routing keys on the queue.
+    /// Returns false for a missing binding or an implicit default-exchange route.
+    pub fn unbind(&mut self, queue: &str, key: &str) -> bool {
+        if self.kind == ExchangeKind::Default {
+            return false;
+        }
+        let previous = self.bindings.len();
+        self.bindings.retain(|b| b.queue != queue || b.key != key);
+        previous != self.bindings.len()
     }
     pub fn remove_queue(&mut self, queue: &str) {
         self.bindings.retain(|b| b.queue != queue);

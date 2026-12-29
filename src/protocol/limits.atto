@@ -1,35 +1,58 @@
+// Modernized to AttoLang canonical grammar (atto-spec 2026-12-22) + playground idioms.
+// Target: eventually compile+run; not yet compiler-verified.
 use namespace protocol;
 
 // Pure, intentionally small guest-side limit predicates.
 // Each backend must compile/execute its own conformance vectors.
 define module rmq_limits as
   pub fnc frame_length_ok(int length): bool {
-    if length < 0 then
+    if length < 0 do
       return false;
     fi
-    if length > 131064 then
+    if length > 131064 do
       return false;
     fi
     return true;
   }
 
   pub fnc body_length_ok(int length): bool {
-    if length < 0 then
+    if length < 0 do
       return false;
     fi
-    if length > 4194304 then
+    if length > 4194304 do
       return false;
     fi
     return true;
   }
 
   pub fnc amqp_channel_ok(int channel): bool {
-    if channel < 1 then
+    if channel < 1 do
       return false;
     fi
-    if channel > 32 then
+    if channel > 32 do
       return false;
     fi
     return true;
+  }
+
+  // A frame is admissible only when both its channel and length are in range.
+  pub fnc frame_ok(int channel, int length): bool {
+    return amqp_channel_ok(channel) && frame_length_ok(length);
+  }
+
+  // The 8-byte AMQP 0-9-1 preface: "AMQP" + 0, 0, 9, 1.
+  pub fnc preface_ok(Array<int> header): bool {
+    if header.size != 8 do return false; fi
+    return header.get(0) == 65 && header.get(1) == 77 && header.get(2) == 81 &&
+      header.get(3) == 80 && header.get(4) == 0 && header.get(5) == 0 &&
+      header.get(6) == 9 && header.get(7) == 1;
+  }
+
+  pub fnc exercise(): bool {
+    return frame_length_ok(131064) && !frame_length_ok(131065) &&
+      body_length_ok(4194304) && !body_length_ok(4194305) &&
+      amqp_channel_ok(32) && !amqp_channel_ok(33) && frame_ok(1, 0) &&
+      !frame_ok(0, 0) && preface_ok([65, 77, 81, 80, 0, 0, 9, 1]) &&
+      !preface_ok([65, 77, 81, 80, 0, 0, 9, 0]);
   }
 end

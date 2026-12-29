@@ -1,0 +1,23 @@
+// Design fixture, not a compiler claim.
+// Gap-fill coverage: optional-types (spec 27-optional-and-named-arguments).
+// Extends src/main.atto (BrokerCore) in the same dialect.
+
+// Optional formal slots: a `string? correlation_id` / `int? ttl_ms` slot
+// requires the caller to pass Some(v) or None explicitly — a plain string or
+// int actual is rejected at the call site — and an explicitly supplied None
+// never triggers the declared default. Omitting the slot entirely takes the
+// default path.
+fnc publish_options(string queue, string body, string? correlation_id, int? ttl_ms): int {
+  ifnot queue.size > 0 do
+    return -1;
+  fi
+  let int effective_ttl = 30000;
+  unless ttl_ms == None do
+    set effective_ttl <- 60000; // an explicit TTL actual overrides the default
+  fi
+  return queue.size + body.size + effective_ttl;
+}
+
+pub fnc gap_fill(): int {
+  return publish_options("orders", "payload", None, Some(60000));
+}

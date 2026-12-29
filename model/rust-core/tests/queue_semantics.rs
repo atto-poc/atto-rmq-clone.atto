@@ -158,6 +158,28 @@ fn exchange_route_direct_fanout_default_and_dedup() {
     assert!(d.route("red", &qs).is_empty());
 }
 #[test]
+fn exchange_unbind_removes_exact_binding_without_disturbing_other_routes() {
+    let queues = BTreeSet::from(["a".to_string(), "b".to_string()]);
+    let mut topic = Exchange::new(ExchangeKind::Topic);
+    assert!(topic.bind("a", "events.*"));
+    assert!(topic.bind("a", "events.#"));
+    assert!(topic.bind("b", "events.#"));
+    assert_eq!(topic.route("events.created", &queues), vec!["a", "b"]);
+    assert!(!topic.unbind("a", "missing"));
+    assert!(topic.unbind("a", "events.*"));
+    assert_eq!(topic.route("events.created", &queues), vec!["a", "b"]);
+    assert!(!topic.unbind("a", "events.*"));
+    assert!(topic.unbind("a", "events.#"));
+    assert_eq!(topic.route("events.created", &queues), vec!["b"]);
+    assert!(topic.bind("a", "events.#"));
+    topic.remove_queue("a");
+    assert_eq!(topic.route("events.created", &queues), vec!["b"]);
+    let mut default = Exchange::new(ExchangeKind::Default);
+    assert!(!default.unbind("a", "a"));
+    assert_eq!(default.route("a", &queues), vec!["a"]);
+}
+
+#[test]
 fn topic_wildcards_and_bindings_are_bounded_and_exact() {
     for (pattern, key, want) in [
         ("a.#", "a", true),
